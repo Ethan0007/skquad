@@ -4512,3 +4512,9 @@ D
 - Commands: both chart checks pass; helm template renders the proxy as skquad-http-proxy.
 - Result: PR opened.
 - Next: D7 step 3 (stop publishing skquad-browser-proxy; the workflow change is Sherlock's); ADR-0030 PR 3.
+
+## 2026-12-19 — Clear replaced memory files before parsing new input (#1128)
+
+- Discard the previous file and batch name on replacement and ignore file reads superseded by typing or a newer selection.
+- Updated `AgentMemoryPanel.tsx`, `AgentMemoryPanel.jsdom.test.tsx` and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 'AgentMemoryPanel.jsdom.test.tsx'` passed all 19 tests. ESLint passed for the changed source files with a local TypeScript 6 preload for typescript-eslint compatibility.
