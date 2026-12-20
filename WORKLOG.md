@@ -4733,3 +4733,9 @@ D
   - web: tsc clean; vitest 173 files and 2,487 tests pass. Sonarjs eslint is clean on the source files. Its hardcoded-IP findings are in test files, which sonar-project.properties indexes as tests.
   - agent-runtime: 1,001 tests pass. The 2 ShutdownDrainTest errors need fastapi, which is not installed locally.
 - Next: PR, CI, review by Sherlock.
+
+## 2026-12-20 — Show current activity and fold healthy dashboard checks
+
+- Put current squad work beside daily usage and keep quiet health checks expandable. Keep actionable issues visible and reflow the dashboard on smaller screens.
+- Updated the dashboard page, CurrentActivity, PlatformHealth, BarChart, related rules in globals.css, focused tests and web-app-ux §3.1.
+- Ran the dashboard, health and chart Vitest suites (63 tests passed), TypeScript and targeted ESLint with the TypeScript 6 compatibility adapter. Checked squad switching, layout and both themes with desktop and phone Playwright fixtures.
