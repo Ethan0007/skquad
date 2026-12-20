@@ -197,6 +197,16 @@ type Agent struct {
 	// status written by the operator. NOT persisted; nil (omitted) when
 	// the cluster is not read, could not be read, or has no CR yet.
 	Runtime *AgentRuntime `json:"runtime,omitempty"`
+	// PendingApprovals is how many of the agent's tool-call approval
+	// requests are waiting for an answer. NOT persisted; set by the
+	// agent API responses so the web app can show the agent as waiting
+	// for approval. Omitted when zero or not read.
+	PendingApprovals int `json:"pending_approvals,omitempty"`
+	// Leader is whether the agent holds a leader capability in its squad
+	// (ADR-0016 D5: any grant in the squad's board policy). NOT
+	// persisted; set by the agent API responses so the web app can badge
+	// leaders. Omitted when false or not read.
+	Leader bool `json:"leader,omitempty"`
 }
 
 // AgentRuntime reports whether an agent's pod is up (S-473).
