@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const env = vi.hoisted(() => ({
   liveTurns: {} as Record<string, unknown>,
+  replyTick: 0,
   // S-455: owner_id of squad sq1 in the admin squads list (undefined = not sent).
   squadOwner: undefined as string | undefined,
   // S-455: the admin squads list has not loaded yet.
@@ -103,12 +104,6 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: env.push }),
 }));
 
-vi.mock("../../../../../components/AuthGate", () => ({
-  AuthGate: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
-vi.mock("../../../../../components/AppShell", () => ({
-  AppShell: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
 vi.mock("../../../../../components/ActivityFeed", () => ({
   ActivityFeed: ({ entries }: { entries: unknown[] }) => (
     <div data-testid="activity-feed">{`feed:${entries.length}`}</div>
@@ -198,7 +193,7 @@ vi.mock("../../../../../components/RestAgentCredential", () => ({
 // ADR-0031: live turns come from env; the rest of the module is real.
 vi.mock("../../../../../lib/chatStream", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../../../lib/chatStream")>();
-  return { ...actual, useChatStream: () => ({ turns: env.liveTurns, healthy: false, replyTick: 0 }) };
+  return { ...actual, useChatStream: () => ({ turns: env.liveTurns, healthy: false, replyTick: env.replyTick }) };
 });
 
 vi.mock("../../../../../lib/auth", () => ({
@@ -466,6 +461,7 @@ function chatMsg(id: string, from: "user" | "agent", text: string, extra: Record
 
 beforeEach(() => {
   env.liveTurns = {};
+  env.replyTick = 0;
   env.execSettings = undefined;
   env.agentConfirmations = [];
   env.squadOwner = undefined;
@@ -594,7 +590,7 @@ describe("title + tabs", () => {
     const { unmount } = render(<AgentProfilePage />);
     let browser = screen.getByTestId("browser-indicator");
     expectBrowserPill(browser, "Browser online");
-    expect(browser).toHaveAttribute("title", "Browser online: dedicated browser pod ready");
+    expect(browser).toHaveAttribute("title", "Browser online: dedicated browser ready");
     expect(browser).toHaveClass("is-online");
     unmount();
 
@@ -609,7 +605,7 @@ describe("title + tabs", () => {
     render(<AgentProfilePage />);
     browser = screen.getByTestId("browser-indicator");
     expectBrowserPill(browser, "Browser error");
-    expect(browser).toHaveAttribute("title", "Browser error: browser pod limit reached");
+    expect(browser).toHaveAttribute("title", "Browser error: browser limit reached");
     expect(browser).not.toHaveClass("is-online");
   });
 
@@ -728,7 +724,7 @@ describe("S-398 settings layout", () => {
 });
 
 describe("restart flow", () => {
-  it("confirms and posts the restart, showing the eviction note", async () => {
+  it("confirms and posts the restart, showing the restarting note", async () => {
     render(<AgentProfilePage />);
     await userEvent.type(screen.getByPlaceholderText(/\/reset, \/restart/), "/restart");
     await userEvent.keyboard("{Enter}");
@@ -737,7 +733,7 @@ describe("restart flow", () => {
     await vi.waitFor(() =>
       expect(env.posts.some((p) => p.path === "/agents/ag1/restart")).toBe(true),
     );
-    expect(screen.getByText("Restarting agent (2 pod(s) evicted)")).toBeInTheDocument();
+    expect(screen.getByText("Restarting agent…")).toBeInTheDocument();
   });
 
   it("restart failure surfaces in the note", async () => {
@@ -788,6 +784,22 @@ describe("chat thread", () => {
     const order = (el: Element, other: Element) => el.compareDocumentPosition(other);
     expect(order(screen.getByText("please deploy"), card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(order(card, screen.getByText("deployed")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("labels only the rare reply states, never pending or delivered", async () => {
+    const t = (msAgo: number) => new Date(Date.now() - msAgo).toISOString();
+    env.chat = [
+      chatMsg("m1", "user", "q1", { created_at: t(60_000), status: "delivered" }),
+      chatMsg("m2", "agent", "saved a moment ago", { created_at: t(50_000), status: "pending" }),
+      chatMsg("m3", "user", "q2", { created_at: t(40_000), status: "delivered" }),
+      chatMsg("m4", "agent", "acked", { created_at: t(30_000), status: "delivered" }),
+      chatMsg("m5", "user", "q3", { created_at: t(20_000), status: "delivered" }),
+      chatMsg("m6", "agent", "too late", { created_at: t(10_000), status: "expired" }),
+    ];
+    const { container } = render(<AgentProfilePage />);
+    await screen.findByText("too late");
+    const labels = [...container.querySelectorAll(".chat-status")].map((el) => el.textContent);
+    expect(labels).toEqual(["expired"]);
   });
 
   it("shows no approval cards when the control plane has no such route", async () => {
@@ -1034,6 +1046,8 @@ describe("chat thread", () => {
       ).toBe(true),
     );
     expect(env.refreshes).toContain("/agents/ag1/chat");
+    // The message wakes the agent: the header reads it again at once.
+    expect(env.refreshes).toContain("/squads/sq1/agents");
     expect(box).toHaveValue("");
   });
 
@@ -1231,6 +1245,51 @@ describe("chat thread", () => {
     expect(screen.getByTestId("composer-working")).toBeInTheDocument();
     // Stop is only for a pending turn.
     expect(screen.queryByRole("button", { name: "Stop agent turn" })).not.toBeInTheDocument();
+  });
+
+  it("a reply streaming in shows the agent running and rereads the agent list", async () => {
+    // The last agent read (30 s poll) still says the agent is starting up.
+    env.agents = [agent({ status: "busy", runtime: { state: "starting" } })];
+    env.chat = [chatMsg("c1", "user", "first ask", { status: "pending" })];
+    env.liveTurns = {
+      c1: { turn: "c1", seq: 1, text: "Partial answer", reasoning: "", tools: [], stored: [], status: "live", updatedAt: 1 },
+    };
+    render(<AgentProfilePage />);
+    expect(await screen.findByText("Partial answer")).toBeInTheDocument();
+    const header = document.querySelector(".agent-header") as HTMLElement;
+    expect(within(header).getByText("Running")).toHaveClass("chip-running");
+    expect(within(header).queryByText("Waking up…")).not.toBeInTheDocument();
+    expect(within(header).getByText("Online")).toBeInTheDocument();
+    expect(env.refreshes).toContain("/squads/sq1/agents");
+  });
+
+  it("without a stream the header keeps the last agent read", async () => {
+    env.agents = [agent({ status: "busy", runtime: { state: "starting" } })];
+    render(<AgentProfilePage />);
+    const header = document.querySelector(".agent-header") as HTMLElement;
+    expect(within(header).getByText("Waking up…")).toBeInTheDocument();
+    expect(env.refreshes).not.toContain("/squads/sq1/agents");
+  });
+
+  it("a squad leader gets a Leader badge in the header; other agents do not", async () => {
+    env.agents = [agent({ leader: true })];
+    const { unmount } = render(<AgentProfilePage />);
+    const header = document.querySelector(".agent-header") as HTMLElement;
+    expect(await within(header).findByText("Leader")).toHaveClass("leader-badge");
+    unmount();
+
+    env.agents = [agent()];
+    render(<AgentProfilePage />);
+    const plain = document.querySelector(".agent-header") as HTMLElement;
+    expect(await within(plain).findByRole("heading", { name: "coder" })).toBeInTheDocument();
+    expect(within(plain).getByText("Running")).toBeInTheDocument();
+    expect(within(plain).queryByText("Leader")).not.toBeInTheDocument();
+  });
+
+  it("a stored reply rereads the agent list", async () => {
+    env.replyTick = 1;
+    render(<AgentProfilePage />);
+    await vi.waitFor(() => expect(env.refreshes).toContain("/squads/sq1/agents"));
   });
 
   it("no indicator when nothing is in progress", async () => {
@@ -1929,17 +1988,6 @@ describe("branch coverage extras", () => {
     await userEvent.keyboard("{Enter}");
     await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Reset chat" }));
     await vi.waitFor(() => expect(screen.getByText("reset failed")).toBeInTheDocument());
-  });
-
-  it("restart with an empty response reads zero pods", async () => {
-    env.restartPods = null;
-    render(<AgentProfilePage />);
-    await userEvent.type(screen.getByPlaceholderText(/\/reset, \/restart/), "/restart");
-    await userEvent.keyboard("{Enter}");
-    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Restart agent" }));
-    await vi.waitFor(() =>
-      expect(screen.getByText("Restarting agent (0 pod(s) evicted)")).toBeInTheDocument(),
-    );
   });
 
   it("message with no text and no attachments renders the (no text) placeholder", async () => {
