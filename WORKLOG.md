@@ -4698,3 +4698,10 @@ D
   - agent page: Send re-reads the agent list as well as the chat.
   - tests: hook tests with fake timers; the send test checks the agent read.
 - command/test run: vitest 171 files, 2441 tests, 91.14% branches; tsc clean; complexity under 15; names and docs gates pass.
+
+## 2026-12-20 23:02 ACDT — S-467: squad settings for internet hosts (Claude Code)
+- Objective: ADR-0029 D3 in the web app. The squad owner edits the hosts the squad's agents may reach, with registry presets and the control plane's warnings; a platform admin reads them. Say when the list is not in force because the platform has agent internet access off.
+- Files changed: control-plane config (SKQUAD_AGENT_EGRESS_ENABLED), squad egress handlers (new `active` field on GET/PUT) and tests; chart api-server env from `skquad.agentEgress`; check_browser_proxy_template.sh asserts it; web lib/squadEgress.ts, components/SquadHostsSection.tsx, the squad settings page (owner edits, admin reads) and tests; docs/api-design.md, docs/web-app-ux.md.
+- Commands: go vet + go test (SquadEgress|SquadPatch|SquadCreate|ToolsView); helm render with agentEgress on and off; check_browser_proxy_template.sh; web tsc; vitest (172 files, 2462 tests pass).
+- Result: PR opened; not merged.
+- Next: review; then the ADR-0029 drills and flips (agent egress waits on the node anti-spoof rules), S-459.
