@@ -4512,3 +4512,10 @@ D
 - Commands: both chart checks pass; helm template renders the proxy as skquad-http-proxy.
 - Result: PR opened.
 - Next: D7 step 3 (stop publishing skquad-browser-proxy; the workflow change is Sherlock's); ADR-0030 PR 3.
+
+## 2026-12-19 — Update thinking levels when the draft model changes (#1140)
+
+- Agent settings now show the draft primary model’s thinking levels and default. Saving clears an incompatible override and leaves inherited defaults unset.
+- Updated the agent profile page, its jsdom suite and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 src/app/squads/[id]/agents/[agentId]/page.jsdom.test.tsx src/lib/thinking.test.ts src/lib/agentView.test.ts` passed all 207 tests. `git diff --check` passed.
+- ESLint using a separate TypeScript 6 API found the same two React hook errors and one unused helper warning as the base revision. The parser rejects TypeScript 7.
