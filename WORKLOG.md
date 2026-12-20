@@ -4512,3 +4512,9 @@ D
 - Commands: both chart checks pass; helm template renders the proxy as skquad-http-proxy.
 - Result: PR opened.
 - Next: D7 step 3 (stop publishing skquad-browser-proxy; the workflow change is Sherlock's); ADR-0030 PR 3.
+
+## 2026-12-19 — Refresh organization prompt history after saving (#1137)
+
+- Refresh organization prompt revisions after each successful save so the new revision is available to view and restore immediately.
+- Updated `PromptSettingsTab.tsx`, `PromptSettingsTab.jsdom.test.tsx`, `PromptRevisionsPanel.tsx` and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 'PromptSettingsTab.jsdom.test.tsx' 'PromptRevisionsPanel.jsdom.test.tsx'` passed all 5 tests. ESLint passed for the changed source files with a local TypeScript 6 preload for typescript-eslint compatibility.
