@@ -82,6 +82,7 @@ The Inbox holds what needs the user: approval requests from agents
 The views are My inbox, All messages and Unread only. An approval can be
 answered here or in the agent's chat (§3.4). Whichever is answered first
 wins, and the other place shows the answer, who gave it and when.
+**Mark as Read** applies to selected unread messages across pages.
 
 ### 3.3 Squads
 

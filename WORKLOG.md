@@ -4512,3 +4512,9 @@ D
 - Commands: both chart checks pass; helm template renders the proxy as skquad-http-proxy.
 - Result: PR opened.
 - Next: D7 step 3 (stop publishing skquad-browser-proxy; the workflow change is Sherlock's); ADR-0030 PR 3.
+
+## 2026-12-19 — Mark selected inbox messages as read across pages
+
+- Keep track of selected unread messages when paging. Prefer the latest visible read state when revisiting a page. (#1124)
+- Updated `docs/web-app-ux.md`, `app/inbox/page.jsdom.test.tsx`, `app/inbox/page.tsx`, `lib/inboxGroups.ts`.
+- From `web`, `vitest run --maxWorkers=1 src/app/inbox/page.jsdom.test.tsx src/lib/inboxGroups.test.ts` passed all 60 tests. `git diff --check` passed.
