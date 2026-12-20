@@ -1,5 +1,12 @@
 # WORKLOG
 
+## 2026-12-20 16:45 ACST — browser-service arm64 build fix (unblocks Images train post-#1113)
+
+- objective: Images runs on main have failed since 9d65322a (#1113 arm64 publishing) — `Build browser-service image` breaks on the arm64 leg: `ls: cannot access '/ms-playwright/chromium-*/chrome-linux64'`. Playwright names the Chromium dir per-arch (`chrome-linux64` amd64, `chrome-linux-arm64` arm64). This blocks publishing for eb2c0661 (#1119, S-468) and everything after.
+- files changed: `browser-service/Dockerfile` — chrome_dir glob matches both `chrome-linux64` and `chrome-linux-arm64`; header comment item 6 explains the per-arch naming and the fail-closed behaviour (empty chrome_dir → `test -x` still fails the build).
+- command/test run: `docker run --rm --platform linux/arm64 mcr.microsoft.com/playwright:v1.65.2-noble` — verified `/ms-playwright/chromium-1255/chrome-linux-arm64/{chrome,chrome_crashpad_handler}` exist and the exact fixed shell line resolves + `test -x` passes (EXEC-OK); same line trivially unchanged on amd64 layout.
+- result: browser-service builds on both arches; Images train unblocked once merged.
+
 ## 2026-12-09  T-53 — All Notifications page + bigger bell popover
 
 - objective: (1) the bell popover was too small to read notification text; (2) add an "All notifications" link in the popover to a full notifications page with mark-all-read, per-row/selected delete, and delete-all.
@@ -4512,6 +4519,220 @@ D
 - Commands: both chart checks pass; helm template renders the proxy as skquad-http-proxy.
 - Result: PR opened.
 - Next: D7 step 3 (stop publishing skquad-browser-proxy; the workflow change is Sherlock's); ADR-0030 PR 3.
+
+## 2026-12-20 00:26 ACDT — S-468: ADR-0030 PR 3, browsers in squad namespaces behind a setting (Claude Code)
+- Objective: ADR-0030 PR 3. `browserService.perAgent.namespace` (`browser` default, `squad`) decides where per-agent browser pods run. In squad mode, the operator creates each browser in the agent's squad namespace and the gateway routes there; the default changes nothing.
+- Control plane: the agent policy snapshot carries `squad_namespace` (squad DB namespace, else squad-<id>, matching the operator's SquadNamespace). A test pins that workspace exec selects pods by skquad.io/agent-id, which browser pods never carry.
+- Gateway: `SKQUAD_BROWSER_PER_AGENT_NAMESPACE`. In squad mode the browser driver builds the pod host from the snapshot's namespace and denies `browser_namespace_unknown` when it is missing or not a DNS label. It never falls back.
+- Operator:
+  - The browser goes in the mode's namespace, and a set left in the other namespace is removed on the same pass. The cap counts in the mode's namespace.
+  - Removal never deletes a same-named object without the per-agent labels.
+  - The orphan sweep covers squad namespaces too, and treats a live agent's set in the wrong namespace as an orphan.
+  - Squad mode needs cpu and memory requests and limits.
+- Squad reconciler, squad mode only:
+  - `allow-browser-ingress` (tool gateway only, named port http);
+  - `allow-browser-proxy-egress` (shared proxy pods);
+  - a RoleBinding of the operator to the chart's `skquad-operator-squad-browser` ClusterRole (Services CRUD, pods get/list). The operator holds only get+bind on it by name. In browser mode it is kept only while a browser Deployment is left in the namespace;
+  - quota room of maxPerSquad × the browser requests and limits, plus pods.
+- Chart: the setting with a render check; operator and gateway env; gateway egress and proxy ingress rules for browser pods in squad namespaces (squad mode only); the ClusterRole and the operator's bind on it.
+- Files changed: control-plane/internal/httpapi/egress.go (+test), control-plane/internal/kube/pods_test.go, tool-gateway (config, policy snapshot, browser driver + tests, main), operator (browser.go, browser_config.go, browser_gc.go, squad_browser.go, squad_controller.go, main.go, browser_squad_ns_test.go), charts/skquad (values, _helpers, operator/gateway deployments, operator-rbac, gateway and proxy network policies, README), scripts/check_browser_per_agent_template.sh, docs (browser-per-agent §3.7, tool-gateway, operator-runbook, security-threat-model, ADR-0030), WORKLOG.md.
+- Commands:
+  - `go test -race ./...` (operator);
+  - gateway browser, config and policy tests;
+  - CP httpapi and kube tests;
+  - all CI chart checks;
+  - docs freshness and internal-names checks.
+- Result: all pass locally. Sherlock agreed with both design choices: the per-squad binding instead of wider operator rights, and the namespace via the policy snapshot. His notes are folded in:
+  - the CP and operator namespace rules pin the same cases;
+  - the threat model says RoleBinding create is not name-scoped;
+  - the runbook covers the cache window right after a mode switch.
+- Next: PR, review, then PR 4 (the drill, which must expect that cache window; then enforce, and the default flips to squad). Agent egress stays off until S-485.
+
+## 2026-12-20 00:35 ACDT — S-467 D7 step 3: stop publishing skquad-browser-proxy (Sherlock)
+
+- Objective: ADR-0029 D7 step 3. The image workflows publish only `skquad-http-proxy`; the old name is retired (last dual-published tag 0.2.686).
+- Files changed: .github/workflows/images.yml (matrix image → skquad-http-proxy, extra_images line removed), .github/workflows/image-scan.yml (scan the new name), charts/skquad/values.yaml + README, browser-proxy/README.md, docs/ci-cd.md, docs/operator-runbook.md, docs/adr/0029-agent-egress-proxy.md (close-out note).
+- Commands: both workflow YAMLs parse; check_browser_proxy_template.sh, check_browser_per_agent_template.sh, check_internal_names.sh, check_docs_freshness.sh all pass.
+- Context: step 2 merged as f6637b59 (#1117); k3s http-proxy verified 2/2 on ghcr.io/skquad-ai/skquad-http-proxy:0.2.684 with curl-through from skquad-browser (http+https 200).
+- Result: PR opened.
+
+## 2026-12-20 17:35 ACDT — S-467 D7 step 3 fix-up: no pinned "last tag" for the retired name (Sherlock)
+
+- objective: CC review note on #1166 — docs/comments claimed skquad-browser-proxy's last tag is 0.2.686, but every Images run before #1166 merges keeps dual-publishing the old name (0.2.687/0.2.689/0.2.693 already exist). Name no version.
+- files changed: images.yml comment, browser-proxy/README.md, charts/skquad/values.yaml, docs/adr/0029, docs/ci-cd.md, docs/operator-runbook.md — all now say "the last release built before the retirement merged".
+- command/test run: grep shows no 0.2.686 outside WORKLOG; images.yml parses.
+- result: pushed to sherlock/S-467-d7-step3.
+## 2026-12-20 18:10 ACDT — S-468 hotfix: operator RBAC for the browser NetworkPolicy names (Sherlock)
+
+- objective: live deploy check of #1119 (eb2c0661, deployed as train 0.2.693) found every squad reconcile failing in browser mode: `networkpolicies "allow-browser-ingress" is forbidden: cannot delete ... in namespace <every squad ns>`. ensureBrowserIngressNetworkPolicy deletes the policy when mode=browser, but the operator's netpol get/delete rule is resourceNames-scoped and lists only the five base policies; the browser names were never added. The ensureers loop aborts before ensureOperatorBrowserRBAC and ensureResourceQuota.
+- files changed: charts/skquad/templates/operator-rbac.yaml — added allow-browser-ingress and allow-browser-proxy-egress to the name-scoped get/patch/update/delete rule (same pattern as #1118 adding allow-http-proxy-egress).
+- command/test run: helm template renders; grep confirms both names in the ClusterRole.
+- result: branch sherlock/S-468-operator-rbac-browser-netpol pushed; PR pending (lab PAT lacks pull-requests write).
+
+## 2026-12-20 17:42 ACDT — S-468: chart check for the operator's NetworkPolicy names (Claude Code)
+- Objective: #1119 shipped two squad-namespace NetworkPolicies without adding them to the operator ClusterRole's name-scoped get/delete rule. On the k3s test cluster (0.2.693, browser mode) every squad reconcile failed Forbidden on the delete and stopped before the ResourceQuota step. The chart fix is #1167; this adds the check that would have caught it, since the operator's Go tests use a fake client that doesn't enforce RBAC.
+- Files changed: scripts/check_browser_per_agent_template.sh (item 7: every `*PolicyName` constant in operator/internal/controller must be in the operator ClusterRole's name-scoped NetworkPolicy rule, in all four render modes; self-test drops one name). Branch merges the #1167 branch so it passes.
+- Commands: `bash scripts/check_browser_per_agent_template.sh` — on main alone it fails with both browser names missing; with #1167 merged in, all assertions pass.
+- Result: PR opened; merge after #1167.
+- Next: browser tool-call check through the gateway on the k3s test cluster still needs a browser resource, squad grant and agent permission on the test squad.
+
+## 2026-12-20 17:25 ACST — S-491 Remote agents: roadmap document
+- Objective: write down the remote agents plan agreed in discussion with Ross, so it can be picked up later. Remote agents are agents outside Skquad (first Claude Code on the owner's machine with the owner's own Claude plan) reached over the A2A protocol through a proxy agent; Skquad observes their usage and activity but does not control them. Not scheduled; needs an ADR first.
+- Files changed: docs/roadmap/roadmap-remote-agents.md (new), WORKLOG.md.
+- Commands:
+  - `scripts/check_internal_names.sh`;
+  - relative links in the new doc checked against the tree.
+- Result: both pass. Documentation only, no deploy impact.
+- Next: review. Implementation starts with the spike and an ADR when Ross schedules it.
+## 2026-12-20 21:22 ACDT — UI leftovers: missing borders, Kubernetes wording, "pending" on saved replies
+
+- objective: fix three small UI issues found during the #626/#630 live checks.
+- files changed:
+  - web/src/app/globals.css: the notifications and inbox rules used `var(--border)`, which is not defined, so they had no border. They now use `--line`. The mobile rail squad name used undefined `--text-base` and now uses `--text-md`. Script check: no other undefined tokens without a fallback.
+  - UI text without Kubernetes words: About page ("Platform operator"), empty squads hint, agent identity note, restart note and dialog, agent name and image hints, browser grant notice, private-network MCP option, exec/browser tool help, flavor change note, browser status details, and the CPU/memory errors ("a CPU amount like 100m").
+  - agent page: an agent reply no longer shows "pending". It is saved pending and the agent marks it delivered a moment later; with streaming on, the page fetched it at once and then only every 30 s, so the label stayed. Only expired/dead/held are labelled now.
+  - tests updated for the wording; new jsdom test for the reply status labels.
+- command/test run: vitest 168 files, 2425 tests, 91.11% branches; tsc clean; globals.css braces balanced; internal-names and docs-freshness gates pass.
+
+## 2026-12-20 21:30 ACDT — S-492 web: keep the app shell in place across page navigation
+
+- Objective: every page wrapped itself in AuthGate and AppShell, so each navigation unmounted the sidebar, top bar and session check and the frame flashed. This takes only the navigation part of external PR #566 (Ethan0007), without its menu redesign, agent setup, dashboard or local-admin changes.
+- Files changed:
+  - web/src/app/layout.tsx mounts AuthGate and AppShell once; 21 pages and 16 page tests drop the wrappers and the now-unused mocks;
+  - web/src/app/loading.tsx, components/Loading.tsx (+test) and public/skquad-loading.svg (brand orange #fb3a14): the route loading screen and the session check use the animated mark; the CSS is in globals.css beside the S-473 loaders, not a CSS module;
+  - lib/useApi.ts gains `revalidateKey`; AppShell passes the route so the breadcrumb reads re-run on navigation as before, and agent and task crumbs reset on a path change;
+  - next.config.ts redirects `/` to `/dashboard`. A redirect from app/page.tsx runs inside the sign-in gate, so a signed-out visitor stayed on `/` (the same issue is in #566);
+  - app/layout.test.ts fails if any page mounts AuthGate or AppShell again; docs/web-app-ux.md §2.
+- Commands: `npx tsc --noEmit`; `TZ=UTC npx vitest run`; `npx next build`; a headless Chromium run against `next dev` with a stub API.
+- Result: tsc clean; 170 files and 2,431 tests pass; the build passes. In the browser the sidebar stays the same DOM node across Squads, Agents, Cost management, Settings and Dashboard, with no removals. `/` returns 307 to /dashboard. /squads/{id}/prompt still redirects. The squad crumb resolves. No page errors.
+- Next: PR, review by Sherlock.
+
+## 2026-12-20 22:15 ACST — S-494 Agent workspace volume not writable by the agent (issue #1171)
+- Objective: fix agents writing their files to an ephemeral /tmp directory instead of their workspace volume. The operator mounted the workspace PVC without a pod fsGroup, so the volume root stayed root:root 755 and the runtime (uid 65532) could not write to it; resolve_workspace_base() then fell back to /tmp/skquad-workspaces without a word. Files were invisible in the workspace browser and lost on pod replacement.
+- Files changed: operator/internal/controller/agent_controller.go (+ agent_controller_pvc_test.go), agent-runtime/skquad_runtime/workspace.py (+ tests/test_workspace.py), operator/README.md, docs/agent-storage-ops.md, WORKLOG.md.
+- Commands:
+  - `go vet` and `go test ./... -count=1` (operator), coverage gate 83.41% (floor 70);
+  - `python3 -m pytest tests` (agent-runtime): 999 passed; the 2 ShutdownDrainTest failures need fastapi, which is not installed locally (CI installs it).
+- Result:
+  - agent pods with a workspace volume get fsGroup 65532 with fsGroupChangePolicy OnRootMismatch;
+  - the runtime logs an error once per path when the operator-declared mount is missing or not writable, then still falls back.
+- Next: PR, review, deploy. On rollout, agents with storage restart once (pod template change); the kubelet fixes the volume group on the first mount. Live check: an agent writes a file and it shows in the workspace browser. Follow-up to discuss: exec can still write outside the workspace (/tmp, $HOME).
+
+## 2026-12-20 22:18 ACDT — S-468: ADR-0030 PR 4a, browser-in-squad-namespace drill (Claude Code)
+- Objective: the drill ADR-0030 requires before Pod Security enforce and the default flip to squad. Design reviewed by the reviewer before writing; their five additions folded in (browser-to-browser check, DNS control for the no-role pod, quota precondition, pod deadline, curl exit 6 is a FAIL).
+- Files changed: scripts/security-drills/browser_squad_ns_drill.sh (new), scripts/security-drills/tests/browser_squad_ns_drill_test.sh (new, stub kubectl, 16 cases), scripts/security-drills/bypass_suite.sh (agent and guard pods carry the agent role label, which the squad policies select on since #584; the agent pod meets restricted and sets automountServiceAccountToken at create time, since the old post-create patch can't change it and failed silently), docs/operator-runbook.md (drill section), docs/browser-per-agent.md (§3.7 pointer).
+- Commands: `bash scripts/security-drills/tests/browser_squad_ns_drill_test.sh` (all pass; a mutant that passes reachable targets, and one without the quota check, fail three cases), `bash -n` on all three scripts, docs freshness, internal names.
+- Result: PR opened. CI wiring for the new test (ci.yml) is the reviewer's follow-up.
+- Drill run on the k3s test cluster in squad mode (two agents browsing in the test squad, LAB_IP set): 45 PASS, 0 FAIL, 0 INFO. All 11 squad namespaces clean under a dry run of enforce=restricted. Blocked probes came back curl exit 7 (refused), not 28; comment and runbook corrected.
+- Next: on the k3s test cluster, set browserService.perAgent.namespace=squad, wake browsers, run the drill; on PASS, PR 4b (operator enforces restricted on squad namespaces, chart default squad, runbook note that hand-run pods in squad namespaces get rejected).
+
+## 2026-12-20 22:30 ACDT — S-468: ADR-0030 PR 4b, enforce Pod Security restricted, browsers in squad namespaces by default (Claude Code)
+- Objective: the last ADR-0030 step after the drill passed on the k3s test cluster (45 PASS, 0 FAIL, 0 INFO; all 11 squad namespaces clean under a dry run of enforce=restricted).
+- Files changed: operator squad_controller.go (+test: enforce, audit and warn restricted on squad namespaces); chart values/_helpers (browserService.perAgent.namespace defaults to squad; new skquad.browserOperatorNamespaceMode gives the operator "browser" whenever per-agent mode is off, so a shared-browser install gets no squad browser policy or operator RoleBinding; cleanup still works since the sweeper scans squad namespaces and the binding stays where a browser is left); operator-deployment.yaml; chart README; check_browser_per_agent_template.sh (default render is squad, per-agent browser mode pinned explicitly, shared+squad gives the operator browser); check_browser_proxy_template.sh (accepts and requires the squad browser rule in squad mode, self-test); docs: deployment-operator, browser-per-agent §3.7, tool-gateway, security-threat-model T10, ADR-0030 D7 wording, operator runbook (new default, the minute of Forbidden errors right after a switch, hand-made pods in squad namespaces must meet restricted).
+- Commands: operator go vet + go test -race ./... (pass); every scripts/check_*_template.sh (pass); a mutant using the old operator helper fails the two shared-mode assertions; docs freshness; internal names.
+- Result: PR opened; not merged.
+- Next: after merge, the k3s values can drop the explicit namespace: squad override. Then web squad settings for hosts, the ADR-0029 drills and flips (agent egress waits on the node anti-spoof rules), S-459.
+
+
+## 2026-12-20 22:45 ACDT — Agent header badge said "Waking up…" after the agent had answered
+
+- objective: in the v0.2.700 live check the agent page header said "Waking up…" while the reply streamed in and for a few seconds after it was stored.
+- cause: the header's status comes from the squad's agent list, which the page reads every 30 s. A stream event refreshed only the chat. The server side was right: the API reads the operator's status live, and the operator watches the agent's Deployment. Read again a minute later, runner was idle and online.
+- files changed:
+  - web/src/lib/status.ts: `agentWhileStreaming`. While reply text is streaming in, the header shows the agent running and online; error and paused stay as they are.
+  - web/src/app/squads/[id]/agents/[agentId]/page.tsx: `useAgentReadOnReply` re-reads the agent list when a reply starts streaming and when it is stored.
+  - tests: status unit tests; three page tests (streaming shows Running and Online and re-reads; no stream keeps the last read; a stored reply re-reads).
+- command/test run: vitest 170 files, 2437 tests, 91.14% branches; tsc clean; Sonar complexity script under 15 for both files; names and docs gates pass.
+## 2026-12-20 22:50 ACDT — S-495 Sonar: Dockerfile build env, loading status element, three complex functions
+- Objective: clear the 13 open SonarQube issues on main 2c8f87cb (quality gate ERROR). Behaviour unchanged.
+- Files changed:
+  - control-plane, k8s-mcp, operator and terminal-service Dockerfiles (docker:S6570, S7020): the build stage sets `CGO_ENABLED`, `GOOS` and `GOARCH=$TARGETARCH` with `ENV`, and `go build` runs on wrapped lines, as tool-gateway already does. Only the build stage changes; the final images are the same.
+  - web/src/components/Loading.tsx (+test) (typescript:S6819): both modes render `<output>`, whose implicit role is status. The `.empty-state` and `.loading-inline` classes already set the display.
+  - control-plane/internal/httpapi/egress.go (go:S3776): `buildPolicySnapshot` uses three helpers: `snapshotSquadNamespace`, `snapshotIdentity` and `livePolicyGrants`. New egress_snapshot_parts_test.go covers the missing squad, the missing identity and a store error at each lookup.
+  - operator/internal/controller/browser.go (go:S3776): the squad cpu/memory check moved to `declaresCPUAndMemory`, with a table test.
+  - operator/internal/controller/browser_gc.go (go:S3776): `Sweep` runs `sweepDeployments` and `sweepServices`. New browser_gc_sweep_test.go covers scope filtering, the Service namespaces in browser and squad mode, a Deployment list error, a Forbidden squad namespace (skipped) and a Forbidden browser namespace (error).
+- Commands:
+  - control-plane and operator: `go vet ./...`, `go test ./...`, `go mod tidy -diff` and gocognit; `buildPolicySnapshot` now scores 7, `Validate` 9 and `Sweep` 8.
+  - web: sonarjs eslint on Loading.tsx, `npx tsc --noEmit`, `npx vitest run`.
+  - agent-runtime unittest.
+  - `docker build --target build` of operator/Dockerfile, checking GOARCH, CGO_ENABLED and the binary in the stage.
+- Result:
+  - Go: all checks pass.
+  - web: no lint findings, tsc clean, vitest 170 files and 2,431 tests pass.
+  - agent-runtime: 1,001 tests pass. The 2 ShutdownDrainTest errors need fastapi, which is not installed locally.
+  - Docker: the operator build stage builds, with amd64 and CGO_ENABLED=0.
+- Next: PR, CI, review by Sherlock.
+
+## 2026-12-21 00:06 ACST — S-496 prompt: agents know their own name and id
+- Objective: a one-agent squad's agent named Mark said "Mark, the Marketing Leader" was its squad-mate. The composed prompt never stated the agent's own name or id, and the platform prompt's "Your squad-mates are" roster listed every agent in the squad, the agent itself included.
+- Files changed:
+  - control-plane/internal/promptcompo/promptcompo.go: new `AgentID` fact and `{{agent.id}}` variable. A platform-trust `<skquad_identity>` block goes just before the agent tier, even when the agent tier is empty: "Your name is <name> and your agent ID is <id>", the role and squad, and that the roster lists the other agents, never it. The block is not a tier, so the tier list and per-tier caps are unchanged.
+  - control-plane/internal/promptcompo/sanitize.go: `neutralizeFacts` drops the `<` of reserved delimiters in fact values rendered into platform-written text (the platform tier and the identity block). Before this, a free-text agent name in `{{squad.roster}}` could close the platform block.
+  - control-plane/internal/promptcompo/platform_prompt.md: "Your squad-mates (not you) are", an empty roster means the squad's only agent, and `<skquad_identity>` counts as trusted text. This adds 55 bytes (about 14 tokens) to the platform tier.
+  - control-plane/internal/httpapi/prompt_handlers.go: `buildSquadRoster` skips the agent itself; `AgentID` is filled in.
+  - Tests: composer (identity placement and text, empty agent tier, no agent, empty roster, forged names, fullwidth delimiters, every Facts field neutralized), handler (one-agent squad, roster without self). Golden file regenerated.
+  - docs/adr/0011-layered-prompt-system.md (D1 block list, D7 agent identity) and docs/security/layered-prompt-threat-model.md (A7).
+- Commands: control-plane `go vet` and `go test ./...`. Read-only check of the live prompt size in the test env: the platform tier is 4,646 of 5,200 tokens.
+- Result: all control-plane tests pass.
+- Next: PR, CI, review by Sherlock, deploy the api-server, then ask the agent who it is.
+## 2026-12-21 00:40 ACDT — S-497 Approval requests expire, close their inbox item, and show "Waiting for approval"
+- Objective: the runner agent seemed hung for minutes; it was waiting on exec approvals nobody saw. Old approval requests stayed pending, and their inbox messages stayed unread after a decision. Ross asked for expiry (48 h default, configurable in platform settings), closing the inbox message, and an agent status that shows it waits for approval. The 5 stale runner requests on the test env were denied by hand first.
+- Files changed:
+  - control-plane/internal/domain/approval_expiry.go: platform setting `approval_expiry_seconds`, default 48 h, 1 to 720 h, `ResolveApprovalExpiry` falls back to the default.
+  - control-plane/internal/storage (storage.go, postgres_confirmations.go, memory_confirmations.go): `ExpirePendingConfirmations` (oldest first, batch, FOR UPDATE SKIP LOCKED, inbox read + audit in one transaction), `CloseConfirmationInboxMessages`, `CountPendingConfirmationsByAgent`; the dedup path's expire step also marks the old row's inbox message read.
+  - control-plane/internal/httpapi/confirmation_expiry.go + cmd/api/main.go: sweep each minute on every replica, audit `confirmation.expired` (system actor); dedup window capped by the expiry; approve-once, approve-standing and deny mark the inbox message read; `pending_approvals` on agent get/list and dashboard agents (derived, not stored, so the operator's stored status and scale-to-zero are untouched).
+  - control-plane/internal/httpapi/admin_settings.go: `approval_expiry_hours` on GET/PUT `/admin/settings`.
+  - web: Settings → Platform "Approval requests" card (lib/platformSettings.ts, PlatformSettingsTab.tsx); status `waiting-approval` "Waiting for approval" (lib/status.ts, after error and paused), counted as running in the dashboard and directory buckets; `.chip-waiting-approval` beside `.chip-in-review` in globals.css.
+  - docs: tg8-grant-approvals-spec.md, api-design.md, web-app-ux.md.
+- Tests: storage expiry contract on memory and Postgres (limit, oldest first, inbox closed, decided rows untouched, audit, counts, dedup closes inbox); httpapi sweep at +47 h / +49 h, 2 h setting, decisions close inbox, admin setting bounds and 403; web unit and jsdom tests for the setting, the status and the buckets.
+- Commands: `go vet ./...`, `go test ./... -count=1` with local Postgres (all ok); gocognit ≤ 15 on the new functions; web `npx tsc --noEmit`, `npx vitest run` (170 files, 2,446 tests); globals.css braces balanced; internal names check ok.
+- Next: PR, CI, review and deploy by Sherlock, live check on the test env.
+
+## 2026-12-20 23:59 ACDT — Agent header badge follows the agent from Send to idle
+
+- objective: the live check of #1176 on web 0.2.704 (one approved message to the gpt-4.1-mini agent) showed the badge right while the reply streamed ("Running | Online" at 22 s) but wrong around it:
+  - "Idle | Offline" during the 22 s wake, because nothing re-read the agent on Send;
+  - "Running" for 15 s or more after the reply was stored, because the agent is marked idle a moment after the reply, so the single read at the reply still saw busy.
+- files changed:
+  - web/src/lib/useAgentReadOnReply.ts (moved out of the page, since Next.js pages may only export page fields): adds settle reads 3 s and 10 s after a stored reply. A newer reply or unmount cancels them.
+  - agent page: Send re-reads the agent list as well as the chat.
+  - tests: hook tests with fake timers; the send test checks the agent read.
+- command/test run: vitest 171 files, 2441 tests, 91.14% branches; tsc clean; complexity under 15; names and docs gates pass.
+
+## 2026-12-20 23:02 ACDT — S-467: squad settings for internet hosts (Claude Code)
+- Objective: ADR-0029 D3 in the web app. The squad owner edits the hosts the squad's agents may reach, with registry presets and the control plane's warnings; a platform admin reads them. Say when the list is not in force because the platform has agent internet access off.
+- Files changed: control-plane config (SKQUAD_AGENT_EGRESS_ENABLED), squad egress handlers (new `active` field on GET/PUT) and tests; chart api-server env from `skquad.agentEgress`; check_browser_proxy_template.sh asserts it; web lib/squadEgress.ts, components/SquadHostsSection.tsx, the squad settings page (owner edits, admin reads) and tests; docs/api-design.md, docs/web-app-ux.md.
+- Commands: go vet + go test (SquadEgress|SquadPatch|SquadCreate|ToolsView); helm render with agentEgress on and off; check_browser_proxy_template.sh; web tsc; vitest (172 files, 2462 tests pass).
+- Result: PR opened; not merged.
+- Next: review; then the ADR-0029 drills and flips (agent egress waits on the node anti-spoof rules), S-459.
+## 2026-12-21 01:02 ACDT — S-498 Leader agents: the prompt says the agent leads; Leader badge
+- Objective: leader capabilities (Squad settings → Leader capabilities, Board policy → leader may approve) were only enforced server-side. The composed prompt never told an agent it leads, so leaders rarely used the actions, and the UI did not show who leads. Ross asked for both.
+- Files changed:
+  - control-plane/internal/promptcompo: `Facts.Leader` + three action flags; `leaderText` adds a paragraph to `<skquad_identity>` for leaders, listing only the open actions (create ready tasks, assign squad-mates, approve squad-mates' in-review work) or saying none is open; platform_prompt.md explains the roster's "squad leader" mark; golden refreshed.
+  - control-plane/internal/httpapi/prompt_handlers.go: `applyLeaderFacts` (grant AND board tool enabled on the platform AND granted to the agent; approval also needs `leader_approval_allowed`); `buildSquadRoster` marks leaders " — squad leader".
+  - control-plane: computed `leader` on `domain.Agent` (GET /agents/{id}, GET /squads/{id}/agents) and `DashboardAgent`; not persisted.
+  - web: `LeaderBadge` after the name on `AgentTile` (dashboard, squad Overview, Agents directory) and in the agent page header; `.agent-tile-name-row` + `.leader-badge` in globals.css (accent tokens, all themes).
+  - docs: ADR-0011 (Leader agents), ADR-0016 D5, api-design.md, web-app-ux.md.
+- Tests: promptcompo leader/partial/no-open-action/non-leader/roster copy; httpapi roster marks, composed prompt follows grants, squad switch and tool grants, hash changes on a grant change, `leader` on agent get/list/dashboard; web tile and header badge tests.
+- Commands: `go vet ./...`, `go test ./...` (all ok); web `npx tsc --noEmit`, `npx vitest run` (170 files, 2,449 tests), `npm run build`; globals.css braces balanced; internal names check ok.
+- Next: PR, CI, review and deploy by Sherlock (api-server + web), then a live check: grant a leader on the test env and read its effective prompt.
+
+## 2026-12-21 01:40 ACDT — S-500 Sonar: promptcompo and SquadHostsSection complexity, nullish coalescing
+- Objective: clear the 3 open SonarQube issues on main f4340d0a (quality gate ERROR). Behaviour unchanged.
+- Files changed:
+  - control-plane/internal/promptcompo/promptcompo.go (+test) (go:S3776, 17 → 14): the per-tier and composed cap checks moved to `cappedTier` and `composedCapWarnings`. They return warnings as a slice, which `Compose` appends. New table tests cover under, over the soft cap and over the hard cap, with the exact warning text and CapError fields.
+  - web/src/components/SquadHostsSection.tsx (+test) (typescript:S3776, 20 → under 15): the load error, the preset checkboxes and the Save/Discard buttons are now the components `HostsLoadError`, `PresetChecks` and `HostsActions`. Save's `aria-disabled` is the same condition, written as `canSave = dirty && !saving && !tooMany`.
+  - (typescript:S6606) the direct grants table shows `description ?? "—"`. So that an empty description still shows "—", web/src/lib/squadEgress.ts drops an empty description while parsing (+test). The API never sends one: it uses omitempty and trims. On save, a missing description and an empty one are stored the same.
+  - New component tests: "—" for a missing or empty description, "all" with no ports, and Save enabled only for a changed list (re-disabled by Discard).
+- Commands:
+  - control-plane: `go vet ./...`, `go test ./...`, `go mod tidy -diff` and gocognit.
+  - web: sonarjs eslint, `npx tsc --noEmit`, `npx vitest run`.
+  - agent-runtime unittest.
+- Result:
+  - control-plane: all checks pass, and no non-test function in promptcompo is over 15.
+  - web: tsc clean; vitest 173 files and 2,487 tests pass. Sonarjs eslint is clean on the source files. Its hardcoded-IP findings are in test files, which sonar-project.properties indexes as tests.
+  - agent-runtime: 1,001 tests pass. The 2 ShutdownDrainTest errors need fastapi, which is not installed locally.
+- Next: PR, CI, review by Sherlock.
 
 ## 2026-12-19 — Explain the scope of Delete all in filtered notifications
 
