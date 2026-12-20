@@ -4512,3 +4512,9 @@ D
 - Commands: both chart checks pass; helm template renders the proxy as skquad-http-proxy.
 - Result: PR opened.
 - Next: D7 step 3 (stop publishing skquad-browser-proxy; the workflow change is Sherlock's); ADR-0030 PR 3.
+
+## 2026-12-19 — Preserve exact repeat intervals when editing routines (#1126)
+
+- Show intervals in seconds when they do not divide into whole minutes. Keep the 60-second minimum and omit an unchanged schedule on rename.
+- Updated `scheduledJobs.ts`, `scheduledJobs.test.ts`, `AgentScheduledJobsPanel.tsx`, `AgentScheduledJobsPanel.jsdom.test.tsx` and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 'AgentScheduledJobsPanel.jsdom.test.tsx' 'scheduledJobs.test.ts'` passed all 43 tests. ESLint passed for the changed source files with a local TypeScript 6 preload for typescript-eslint compatibility.
