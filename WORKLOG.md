@@ -4512,3 +4512,9 @@ D
 - Commands: both chart checks pass; helm template renders the proxy as skquad-http-proxy.
 - Result: PR opened.
 - Next: D7 step 3 (stop publishing skquad-browser-proxy; the workflow change is Sherlock's); ADR-0030 PR 3.
+
+## 2026-12-19 — Personal budget scope (#1127)
+
+- Use the owner’s spend and average daily rate this month for the personal budget card. The overall cost and projection still include shared squads.
+- Updated `web/src/lib/costs.ts`, `costCards.test.ts` and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 src/lib/costCards.test.ts src/lib/costs.test.ts src/app/costs/page.jsdom.test.tsx` passed all 38 tests. ESLint on changed files passed with the TypeScript 6 API because typescript-eslint rejects 7.0. `git diff --check` passed.
