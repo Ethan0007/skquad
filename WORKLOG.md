@@ -4512,3 +4512,10 @@ D
 - Commands: both chart checks pass; helm template renders the proxy as skquad-http-proxy.
 - Result: PR opened.
 - Next: D7 step 3 (stop publishing skquad-browser-proxy; the workflow change is Sherlock's); ADR-0030 PR 3.
+
+## 2026-12-19 — Reset cleared display names and long-context thresholds (#1141)
+
+- Clearing the display name and long-context threshold in Edit model now sends the model name and zero. Registration still uses the server defaults.
+- Updated the Settings page, `aimodels`, their tests and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 src/app/settings/page.jsdom.test.tsx src/lib/aimodels.test.ts` passed all 90 tests. `git diff --check` passed.
+- ESLint using a separate TypeScript 6 API found the same four existing warnings as the base revision. The parser rejects TypeScript 7.

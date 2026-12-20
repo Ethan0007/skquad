@@ -731,7 +731,7 @@ function AIModelModal({
           setBusy(true);
           setError("");
           try {
-            const body = buildAIModelPayload(values);
+            const body = buildAIModelPayload(values, model ? "edit" : "create");
             if (model) {
               await apiPatch(`/ai-models/${model.id}`, token, body);
             } else {

@@ -277,7 +277,8 @@ admins; members see some of them read-only.
     "Unassigned"): model, context window bar, "Price per 1M · in / out",
     supports ("Tools · Vision" or "Text only"), and "Used by" (agent names,
     fallback bindings marked). The data comes from
-    `GET /ai-models?include=usage`.
+    `GET /ai-models?include=usage`. In the editor, clearing **Display name**
+    restores the model name. Clearing **Long-context threshold** resets it to zero.
   - Members get an **AI providers** tab instead: the provider cards,
     read-only, with no probe.
 - **Resources** — the resource registry (§3.9).
