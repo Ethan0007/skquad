@@ -4512,3 +4512,9 @@ D
 - Commands: both chart checks pass; helm template renders the proxy as skquad-http-proxy.
 - Result: PR opened.
 - Next: D7 step 3 (stop publishing skquad-browser-proxy; the workflow change is Sherlock's); ADR-0030 PR 3.
+
+## 2026-12-19 — Retry task attachments without creating another task
+
+- Keep the returned task ID after creation. Retry a failed upload on that task and reuse a successful upload if only the thread post failed. Closing the dialog refreshes the board. (#1121)
+- Updated `docs/web-app-ux.md`, `app/squads/[id]/board/page.jsdom.test.tsx`, `app/squads/[id]/board/page.tsx`.
+- From `web`, `vitest run --maxWorkers=1 src/app/squads/[id]/board` passed all 18 tests. `git diff --check` passed.
