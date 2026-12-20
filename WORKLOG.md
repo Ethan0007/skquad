@@ -4512,3 +4512,9 @@ D
 - Commands: both chart checks pass; helm template renders the proxy as skquad-http-proxy.
 - Result: PR opened.
 - Next: D7 step 3 (stop publishing skquad-browser-proxy; the workflow change is Sherlock's); ADR-0030 PR 3.
+
+## 2026-12-19 — Preserve chat drafts during pending sends
+
+- Track edits made during a send, including retyping the same message. Clear only the submitted draft and the attachments included in that request. (#1123)
+- Updated `docs/web-app-ux.md`, `app/squads/[id]/agents/[agentId]/page.jsdom.test.tsx`, `app/squads/[id]/agents/[agentId]/page.tsx`.
+- From `web`, `vitest run --maxWorkers=1 src/app/squads/[id]/agents/[agentId]/page.jsdom.test.tsx` passed all 186 tests. `git diff --check` passed.

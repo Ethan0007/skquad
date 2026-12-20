@@ -2338,6 +2338,7 @@ function ChatThread({
   readonly onSlashWake: () => void;
 }) {
   const [draft, setDraft] = useState("");
+  const draftRevision = useRef(0);
   // Slash-command autocomplete. The command list is fetched from the
   // control-plane registry (GET /agents/{id}/commands) so commands added
   // later appear in suggestions without a frontend change; if the fetch
@@ -2454,6 +2455,7 @@ function ChatThread({
   const safeCmdIndex = Math.min(cmdIndex, Math.max(visibleCmds.length - 1, 0));
 
   function completeSlashCommand(cmd: SlashCommand) {
+    draftRevision.current++;
     setDraft(`/${cmd.name} `);
     setDismissedQuery(null);
     const node = textareaRef.current;
@@ -2628,6 +2630,7 @@ function ChatThread({
                 apiPost(`/agents/${agentId}/wake`, token, {}).catch(() => undefined);
               }
             }
+            draftRevision.current++;
             setDraft(e.target.value);
             autoGrow(e.target);
           }}
@@ -2815,14 +2818,17 @@ function ChatThread({
     // the thread to scroll to the new message.
     setStoppedId(null);
     stickToBottom.current = true;
+    const submittedRevision = draftRevision.current;
     try {
       await apiPost(`/agents/${agentId}/chat`, token, {
         message: draft.trim(),
         // S-194: bind the staged uploads to this message by id.
         attachments: pendingAttachments.map((a) => a.id),
       });
-      setDraft("");
-      setPendingAttachments([]);
+      // The composer stays editable while the previous send is in flight.
+      if (draftRevision.current === submittedRevision) setDraft("");
+      const sent = new Set(pendingAttachments.map((a) => a.id));
+      setPendingAttachments((current) => current.filter((a) => !sent.has(a.id)));
       onSent();
     } catch (err) {
       setError(err instanceof Error ? err.message : "send failed");
