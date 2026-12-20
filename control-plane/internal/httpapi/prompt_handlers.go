@@ -257,7 +257,7 @@ func (s *Server) composePromptForAgent(ctx context.Context, agent *domain.Agent)
 	if err != nil {
 		return promptcompo.Composition{}, err
 	}
-	roster := buildSquadRoster(squadAgents)
+	roster := buildSquadRoster(squadAgents, agent.ID, squad.BoardPolicy)
 	granted, err := s.currentAgentResources(ctx, agent.ID)
 	if err != nil {
 		return promptcompo.Composition{}, err
@@ -285,6 +285,7 @@ func (s *Server) composePromptForAgent(ctx context.Context, agent *domain.Agent)
 	toolCatalog := mergeToolCatalog(renderEnabledTools(tools), gatewayTools)
 	facts := promptcompo.Facts{
 		AgentName:   agent.Name,
+		AgentID:     agent.ID,
 		AgentRole:   agent.Role,
 		SquadName:   squad.Name,
 		SquadRoster: roster,
@@ -292,6 +293,9 @@ func (s *Server) composePromptForAgent(ctx context.Context, agent *domain.Agent)
 		Workspace:   squad.Namespace,
 		PlatformVer: s.cfg.APIServerVersion,
 		Tools:       toolCatalog,
+	}
+	if err := s.applyLeaderFacts(ctx, agent, squad, tools, &facts); err != nil {
+		return promptcompo.Composition{}, err
 	}
 	s.applyModelFacts(ctx, agent, &facts)
 	facts.Owner = s.resolvePlatformOwner(ctx)
@@ -312,18 +316,62 @@ func (s *Server) composePromptForAgent(ctx context.Context, agent *domain.Agent)
 	return promptcompo.Compose("", orgPrompt, squadTier, agent.SystemPrompt, facts)
 }
 
-// buildSquadRoster renders "Name (Role)" lines for every squad member,
-// omitting the role suffix when a member has none.
-func buildSquadRoster(squadAgents []*domain.Agent) []string {
+// buildSquadRoster renders "Name (Role)" lines for the agent's squad-mates,
+// omitting the role suffix when a member has none, and marks the squad's
+// leaders (any leader grant, ADR-0016 D5) with " — squad leader". The
+// agent itself is left out: the prompt calls these lines "your
+// squad-mates", and listing the agent there made it treat its own name as
+// someone else's. Its own name, id and leadership are in the identity
+// block instead.
+func buildSquadRoster(squadAgents []*domain.Agent, selfID string, policy domain.BoardPolicy) []string {
 	roster := make([]string, 0, len(squadAgents))
 	for _, member := range squadAgents {
-		if strings.TrimSpace(member.Role) != "" {
-			roster = append(roster, member.Name+" ("+member.Role+")")
-		} else {
-			roster = append(roster, member.Name)
+		if member.ID == selfID {
+			continue
 		}
+		line := member.Name
+		if strings.TrimSpace(member.Role) != "" {
+			line += " (" + member.Role + ")"
+		}
+		if policy.IsLeader(member.ID) {
+			line += " — squad leader"
+		}
+		roster = append(roster, line)
 	}
 	return roster
+}
+
+// applyLeaderFacts fills the leader facts (ADR-0016 D5). A leader action
+// is open when the grant allows it, the board tool it uses is enabled on
+// the platform and granted to the agent, and, for approval, the squad's
+// leader_approval_allowed switch is on: the same checks the server runs on
+// the call and the agent's Tools view shows. Agents without a grant skip
+// the grant read.
+func (s *Server) applyLeaderFacts(ctx context.Context, agent *domain.Agent, squad *domain.Squad, tools []*domain.BuiltinToolConfig, f *promptcompo.Facts) error {
+	grant := squad.BoardPolicy.GrantFor(agent.ID)
+	if !grant.Any() {
+		return nil
+	}
+	raw, err := s.store.ListAgentBuiltinGrants(ctx, agent.ID)
+	if err != nil {
+		return err
+	}
+	usable := make(map[string]bool, len(tools))
+	for _, t := range tools {
+		if t != nil && t.Enabled {
+			usable[t.Name] = true
+		}
+	}
+	held := make(map[string]bool)
+	for _, name := range domain.CanonicalBuiltinGrants(raw) {
+		held[name] = true
+	}
+	open := func(tool string) bool { return usable[tool] && held[tool] }
+	f.Leader = true
+	f.LeaderCanPrioritize = grant.CanPrioritize && open(domain.BuiltinToolBoardCreateTask)
+	f.LeaderCanAssignOthers = grant.CanAssignOthers && open(domain.BuiltinToolBoardAssign)
+	f.LeaderCanApprove = domain.EffectiveLeaderApproval(squad) && open(domain.BuiltinToolBoardApprove)
+	return nil
 }
 
 // buildResourceLines renders "Name [type]: description" lines for the
