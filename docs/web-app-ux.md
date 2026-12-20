@@ -98,7 +98,9 @@ A squad has four tabs:
 - **Settings:** squad context, the board policy (leader capabilities per
   agent, daily reopen and unblock caps;
   [ADR-0016](adr/0016-agent-driven-board-transitions.md)), access grants for
-  other users, and the danger zone.
+  other users, and the danger zone. Saving the board policy applies the
+  edited fields and individual leader capabilities to the latest policy
+  fetched before the save.
 
 The squad's layer of the layered prompt is edited at `/squads/{id}/prompt`
 ([ADR-0011](adr/0011-layered-prompt-system.md)).
