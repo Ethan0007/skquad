@@ -4512,3 +4512,10 @@ D
 - Commands: both chart checks pass; helm template renders the proxy as skquad-http-proxy.
 - Result: PR opened.
 - Next: D7 step 3 (stop publishing skquad-browser-proxy; the workflow change is Sherlock's); ADR-0030 PR 3.
+
+## 2026-12-19 — Retry failed model lookups in New agent (#1120)
+
+- New agent offers an in-place retry when model loading fails. Only a successful empty list shows the grant instructions.
+- Updated `AgentForm`, its jsdom suite, the Agents, squad overview and squad agents pages, and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 src/components/AgentForm.jsdom.test.tsx src/app/agents/page.jsdom.test.tsx src/app/squads/[id]/page.jsdom.test.tsx` passed all 41 tests. `git diff --check` passed.
+- ESLint passed on the changed files using a separate TypeScript 6 API because the parser rejects TypeScript 7.
