@@ -4512,3 +4512,9 @@ D
 - Commands: both chart checks pass; helm template renders the proxy as skquad-http-proxy.
 - Result: PR opened.
 - Next: D7 step 3 (stop publishing skquad-browser-proxy; the workflow change is Sherlock's); ADR-0030 PR 3.
+
+## 2026-12-19 — Keep older audit events reachable after empty filtered batches
+
+- Keep the pagination control when an empty batch has a next cursor. Show the final empty state only after reaching the end of the search. (#1135)
+- Updated `docs/web-app-ux.md`, `app/audit/page.jsdom.test.tsx`, `app/audit/page.tsx`.
+- From `web`, `vitest run --maxWorkers=1 src/app/audit/page.jsdom.test.tsx` passed all 14 tests. `git diff --check` passed.
