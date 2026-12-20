@@ -223,9 +223,9 @@ function ModelHierarchy({ isAdmin }: { readonly isAdmin: boolean }) {
   return (
     <section className="ai-models">
       {report ? (
-        <output className="notice" aria-live="polite" style={{ display: "block", marginBottom: "var(--space-4)" }}>
+        <output className="notice page-notice" aria-live="polite">
           {report}
-          <button type="button" className="btn btn-sm" style={{ marginLeft: 8 }} onClick={() => setReport("")}>
+          <button type="button" className="btn btn-sm" onClick={() => setReport("")}>
             Dismiss
           </button>
         </output>
@@ -362,7 +362,7 @@ function DeleteAIModelButton({ model, onDeleted }: { readonly model: AIModel; re
         Delete
       </button>
       {error ? (
-        <span className="notice error" role="alert" style={{ marginLeft: 8 }}>
+        <span className="notice error" role="alert">
           {error}
         </span>
       ) : null}
@@ -673,7 +673,7 @@ function AIModelModal({
             />
             {/* S-208: prefill context window + pricing from the provider's
                 model metadata. Empty fields only; never fabricated. */}
-            <span style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4 }}>
+            <span className="field-actions">
               <button
                 type="button"
                 className="btn btn-sm"

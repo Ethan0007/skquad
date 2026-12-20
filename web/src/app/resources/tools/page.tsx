@@ -30,7 +30,7 @@ export default function ToolsPage() {
         ) : null}
       </div>
       {!isAdmin ? (
-        <div className="notice" style={{ marginBottom: "var(--space-4)" }}>
+        <div className="notice page-notice">
           You are signed in as <strong>{user?.role ?? "user"}</strong>. Registering or changing tools requires the{" "}
           <strong>platform_admin</strong> role.
         </div>

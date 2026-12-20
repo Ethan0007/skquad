@@ -61,7 +61,7 @@ function BuiltinToolRoute({ name, isAdmin }: { readonly name: BuiltinToolName; r
     return (
       <section>
         <BackLink />
-        <h1 className="page-title" style={{ marginTop: "var(--space-3)" }}>
+        <h1 className="page-title resource-heading">
           Built-in tool: {name}
         </h1>
         <div className="notice">
@@ -187,7 +187,7 @@ function RegistryToolForm({
   const field = "field";
   return (
     <>
-      <div className="section-head" style={{ marginTop: "var(--space-3)" }}>
+      <div className="section-head resource-heading">
         <h1 className="page-title">{resource.name}</h1>
         <span className="entity-side">
           <StatusChip status={toolStatusChip(resource.status)} />
@@ -205,7 +205,7 @@ function RegistryToolForm({
           You have read-only access. Editing registered tools requires the <strong>platform_admin</strong> role.
         </div>
       ) : null}
-      <div className="card" style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)", maxWidth: 640 }}>
+      <div className="card tool-editor">
         <label className={field}>
           <span>Name</span>
           <input value={name} disabled={!isAdmin || busy} onChange={(e) => { setName(e.target.value); setSavedNote(""); }} />
@@ -229,7 +229,7 @@ function RegistryToolForm({
           <textarea value={manifest} disabled={!isAdmin || busy} placeholder='{"version": 1, ...}' onChange={(e) => { setManifest(e.target.value); setSavedNote(""); }} />
         </label>
         {isAdmin ? (
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <div className="field-actions">
             <button
               type="button"
               className="btn btn-primary"

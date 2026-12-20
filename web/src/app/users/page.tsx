@@ -169,7 +169,7 @@ function RoleControl({
         {label}
       </button>
       {error ? (
-        <span className="notice error" role="alert" style={{ marginLeft: 8 }}>
+        <span className="notice error" role="alert">
           {error}
         </span>
       ) : null}

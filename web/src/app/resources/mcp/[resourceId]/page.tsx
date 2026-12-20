@@ -41,7 +41,7 @@ export default function McpResourcePage() {
       {resource.loading && !resource.data ? <div className="notice">Loading MCP server…</div> : null}
       {resource.data ? (
         <>
-          <div className="section-head" style={{ marginTop: "var(--space-3)" }}>
+          <div className="section-head resource-heading">
             <h1 className="page-title">{resource.data.name}</h1>
             <span className="entity-side">
               <StatusChip status={resource.data.status === "active" ? "idle" : "error"} />

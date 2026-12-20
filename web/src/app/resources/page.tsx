@@ -365,7 +365,7 @@ export default function ResourcesPage() {
     <>
       <h1 className="page-title">Resources</h1>
       {!isAdmin ? (
-        <div className="notice" style={{ marginBottom: "var(--space-4)" }}>
+        <div className="notice page-notice">
           You are signed in as <strong>{user?.role ?? "user"}</strong>. Registering or changing resources requires the{" "}
           <strong>platform_admin</strong> role.
         </div>

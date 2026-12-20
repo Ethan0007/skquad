@@ -119,6 +119,7 @@
   /* S-286: main menu pane widened 20% (208px -> 249.6px). */
   --rail-primary: 249.6px;
   --rail-secondary: 232px;
+  --content-narrow: 640px;
 
   /* --- motion --- */
   --motion-fast: 120ms;
@@ -1098,6 +1099,14 @@ fieldset.routine-presets { min-width: 0; margin: 0; padding: 0; border: 0; }
   color: var(--status-error);
 }
 
+.page-notice {
+  margin-bottom: var(--space-4);
+}
+
+.page-notice > .btn {
+  margin-inline-start: var(--space-2);
+}
+
 /* S-181: prominent Result section on the task screen. */
 .result-panel {
   margin-top: var(--space-4);
@@ -1587,6 +1596,16 @@ dialog.modal-backdrop::backdrop {
   flex-direction: column;
   gap: var(--space-1);
   margin-bottom: var(--space-4);
+}
+
+.field-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.field > .field-actions {
+  margin-top: var(--space-1);
 }
 
 .field > span,
@@ -3655,7 +3674,7 @@ button.squad-tab.active {
 
 /* ── S-130: About page ───────────────────────────────────────────── */
 .about-page {
-  max-width: 640px;
+  max-width: var(--content-narrow);
   margin: 0 auto;
   padding: var(--space-4) 0;
 }
@@ -8568,6 +8587,17 @@ a.agent-pill:hover {
 /* S-401 — Settings → Resources on one page. */
 .resources-layout {
   grid-template-columns: 200px minmax(0, 1fr);
+}
+
+.resource-heading {
+  margin-top: var(--space-3);
+}
+
+.tool-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: var(--content-narrow);
 }
 
 .nav-count {
