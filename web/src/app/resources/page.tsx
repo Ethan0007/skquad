@@ -1,6 +1,6 @@
 "use client";
 
-// S-401: Settings → Resources is one page (design canvas "Settings,
+// S-401: Resources is one page (design canvas "Settings,
 // resources on one page"). A sticky index with a filter box and counts;
 // a table per type that has entries (name, what it points at, granted
 // to, billing for APIs, status); the empty types as compact one-line
@@ -9,16 +9,15 @@
 
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
-import { DeleteResourceButton } from "../../../components/DeleteResourceButton";
-import { GitResourceModal } from "../../../components/GitResourcePanel";
-import { McpServerModal } from "../../../components/McpServerModal";
-import { SettingsTabs } from "../../../components/SettingsTabs";
-import { ResourceModal } from "../../../components/ResourceRegistryPanel";
-import { RestResourceModal } from "../../../components/RestResourcePanel";
-import { SshResourceModal } from "../../../components/SshResourcePanel";
-import { isPlatformAdmin } from "../../../lib/aimodels";
-import { useAuth } from "../../../lib/auth";
-import { toolsFromList, type BuiltinToolsList } from "../../../lib/builtinTools";
+import { DeleteResourceButton } from "../../components/DeleteResourceButton";
+import { GitResourceModal } from "../../components/GitResourcePanel";
+import { McpServerModal } from "../../components/McpServerModal";
+import { ResourceModal } from "../../components/ResourceRegistryPanel";
+import { RestResourceModal } from "../../components/RestResourcePanel";
+import { SshResourceModal } from "../../components/SshResourcePanel";
+import { isPlatformAdmin } from "../../lib/aimodels";
+import { useAuth } from "../../lib/auth";
+import { toolsFromList, type BuiltinToolsList } from "../../lib/builtinTools";
 import {
   billingLabel,
   detailColumn,
@@ -33,10 +32,10 @@ import {
   statusLabel,
   type CountedResource,
   type ResourceSection,
-} from "../../../lib/resourceSections";
-import { builtinToolItems, mergeToolItems, registryToolItem, toolTileHref, type ToolItem } from "../../../lib/toolsPage";
-import { orText } from "../../../lib/format";
-import { useApi } from "../../../lib/useApi";
+} from "../../lib/resourceSections";
+import { builtinToolItems, mergeToolItems, registryToolItem, toolTileHref, type ToolItem } from "../../lib/toolsPage";
+import { orText } from "../../lib/format";
+import { useApi } from "../../lib/useApi";
 
 // How many tools show before "Show all".
 const TOOLS_FOLDED = 6;
@@ -209,7 +208,7 @@ function RegistrySection({
                 <tr key={r.id}>
                   <th scope="row">
                     {isMcp ? (
-                      <Link href={`/settings/resources/mcp/${r.id}`} className="resource-link" aria-label={`Review ${r.name} tools`}>
+                      <Link href={`/resources/mcp/${r.id}`} className="resource-link" aria-label={`Review ${r.name} tools`}>
                         {r.name}
                       </Link>
                     ) : (
@@ -364,10 +363,7 @@ export default function ResourcesPage() {
 
   return (
     <>
-      {/* S-416: the Settings title and tab bar stay on this page
-          (SettingsResources board), so the other tabs are one click away. */}
-      <h1 className="page-title">Settings</h1>
-      <SettingsTabs activeTab="resources" isAdmin={isAdmin} />
+      <h1 className="page-title">Resources</h1>
       {!isAdmin ? (
         <div className="notice" style={{ marginBottom: "var(--space-4)" }}>
           You are signed in as <strong>{user?.role ?? "user"}</strong>. Registering or changing resources requires the{" "}

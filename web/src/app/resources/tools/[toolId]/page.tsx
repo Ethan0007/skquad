@@ -3,7 +3,7 @@
 // S-204: Tool configuration page.
 //
 // Clicking a tile on the unified Tools page lands here. Two flavours
-// share one route (/settings/resources/tools/{toolId}):
+// share one route (/resources/tools/{toolId}):
 //
 //  * built-in tools — toolId is the tool name (exec / web_fetch /
 //    web_search / send_message). The pinned policy form from BT-4
@@ -18,15 +18,15 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useParams } from "next/navigation";
-import { BuiltinToolConfig } from "../../../../../components/BuiltinToolConfig";
-import { DeleteResourceButton } from "../../../../../components/DeleteResourceButton";
-import { EmptyState } from "../../../../../components/EmptyState";
-import { StatusChip } from "../../../../../components/StatusChip";
-import { useAuth } from "../../../../../lib/auth";
-import { useApi } from "../../../../../lib/useApi";
-import { apiPatch, type RegistryResource } from "../../../../../lib/api";
-import { isBuiltinToolName, type BuiltinToolName } from "../../../../../lib/builtinTools";
-import { isPlatformAdmin } from "../../../../../lib/aimodels";
+import { BuiltinToolConfig } from "../../../../components/BuiltinToolConfig";
+import { DeleteResourceButton } from "../../../../components/DeleteResourceButton";
+import { EmptyState } from "../../../../components/EmptyState";
+import { StatusChip } from "../../../../components/StatusChip";
+import { useAuth } from "../../../../lib/auth";
+import { useApi } from "../../../../lib/useApi";
+import { apiPatch, type RegistryResource } from "../../../../lib/api";
+import { isBuiltinToolName, type BuiltinToolName } from "../../../../lib/builtinTools";
+import { isPlatformAdmin } from "../../../../lib/aimodels";
 
 export default function ToolConfigPage() {
   const params = useParams<{ toolId: string }>();
@@ -47,7 +47,7 @@ function BackLink() {
   // deep-link visitors (no in-app history) — a real href always works
   // and matches the "Tools" breadcrumb.
   return (
-    <Link href="/settings/resources/tools" className="btn btn-sm">
+    <Link href="/resources/tools" className="btn btn-sm">
       ← Back to Tools
     </Link>
   );
@@ -195,7 +195,7 @@ function RegistryToolForm({
             <DeleteResourceButton
               path={`/registry/tools/${resource.id}`}
               name={resource.name}
-              onDeleted={() => router.push("/settings/resources/tools")}
+              onDeleted={() => router.push("/resources/tools")}
             />
           ) : null}
         </span>

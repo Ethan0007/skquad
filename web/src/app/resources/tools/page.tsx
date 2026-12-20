@@ -2,17 +2,17 @@
 
 // S-204 follow-up: canonical Tools tiles page.
 //
-// /settings/resources/tools is now a real route (it used to exist only
+// /resources/tools is now a real route (it used to exist only
 // as a tab inside /settings, so the breadcrumb link 404'd). Renders the
 // unified tile grid (built-ins + registered tools) with the register
-// affordance in the header. Tile clicks go to /settings/resources/tools/
+// affordance in the header. Tile clicks go to /resources/tools/
 // {toolId}; that page carries a "Back to Tools" link to this route.
 
 import { useState } from "react";
-import { ResourceModal, resourceLabel } from "../../../../components/ResourceRegistryPanel";
-import { ToolsPanel } from "../../../../components/ToolsPanel";
-import { useAuth } from "../../../../lib/auth";
-import { isPlatformAdmin } from "../../../../lib/aimodels";
+import { ResourceModal, resourceLabel } from "../../../components/ResourceRegistryPanel";
+import { ToolsPanel } from "../../../components/ToolsPanel";
+import { useAuth } from "../../../lib/auth";
+import { isPlatformAdmin } from "../../../lib/aimodels";
 
 export default function ToolsPage() {
   const { user } = useAuth();

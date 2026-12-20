@@ -1,5 +1,5 @@
 // S-189: jsdom behaviour tests for the unified tool configuration page
-// (/settings/resources/tools/[toolId]). Locks the builtin-vs-registry
+// (/resources/tools/[toolId]). Locks the builtin-vs-registry
 // routing on the toolId, the admin gating for built-in config, and the
 // registered-tool inline edit: prefill, dirty gating, trimmed PATCH
 // payload, manifest JSON validation, read-only mode, and the delete
@@ -33,7 +33,7 @@ vi.mock("next/navigation", () => ({
 
 // The pinned builtin policy form has its own suite; here we assert routing
 // and gating only, so a stub is enough.
-vi.mock("../../../../../components/BuiltinToolConfig", () => ({
+vi.mock("../../../../components/BuiltinToolConfig", () => ({
   BuiltinToolConfig: ({ name }: { name: string }) => (
     <div data-testid="builtin-config">{`builtin:${name}`}</div>
   ),
@@ -41,7 +41,7 @@ vi.mock("../../../../../components/BuiltinToolConfig", () => ({
 
 // The grant-aware delete flow is covered by its own tests; stub the
 // callback wiring (onDeleted) instead.
-vi.mock("../../../../../components/DeleteResourceButton", () => ({
+vi.mock("../../../../components/DeleteResourceButton", () => ({
   DeleteResourceButton: ({ path, onDeleted }: { path: string; onDeleted: () => void }) => (
     <div data-testid="delete-btn" data-path={path}>
       <button type="button" onClick={onDeleted}>
@@ -51,11 +51,11 @@ vi.mock("../../../../../components/DeleteResourceButton", () => ({
   ),
 }));
 
-vi.mock("../../../../../lib/auth", () => ({
+vi.mock("../../../../lib/auth", () => ({
   useAuth: () => ({ token: "tok", mode: "token", user: { id: "u1", role: env.role } }),
 }));
 
-vi.mock("../../../../../lib/useApi", () => ({
+vi.mock("../../../../lib/useApi", () => ({
   useApi: () => ({
     data: env.resource,
     loading: env.loading,
@@ -64,7 +64,7 @@ vi.mock("../../../../../lib/useApi", () => ({
   }),
 }));
 
-vi.mock("../../../../../lib/api", () => ({
+vi.mock("../../../../lib/api", () => ({
   apiPatch: async (path: string, token: string, body: unknown) => {
     env.patchCalls.push({ path, token, body });
     if (env.patchError) throw env.patchError;
@@ -106,7 +106,7 @@ describe("builtin tool routing", () => {
     expect(screen.getByTestId("builtin-config")).toHaveTextContent("builtin:exec");
     expect(screen.getByRole("link", { name: "← Back to Tools" })).toHaveAttribute(
       "href",
-      "/settings/resources/tools",
+      "/resources/tools",
     );
   });
 
@@ -267,6 +267,6 @@ describe("registry tool editing", () => {
     const del = screen.getByTestId("delete-btn");
     expect(del).toHaveAttribute("data-path", "/registry/tools/rt-1");
     await userEvent.click(within(del).getByRole("button", { name: "stub-delete" }));
-    expect(env.push).toHaveBeenCalledWith("/settings/resources/tools");
+    expect(env.push).toHaveBeenCalledWith("/resources/tools");
   });
 });

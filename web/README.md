@@ -14,7 +14,10 @@ review costs, audit and approvals. The design is described in
 | `/squads` | The squads list. |
 | `/squads/[id]` | A squad's home. Its sub-pages are `agents`, `board` (the task board), `tasks/[tid]`, `cost`, `prompt` (the squad's layered prompt) and `settings`. |
 | `/squads/[id]/agents/[agentId]` | The agent page: chat, inbox, memory, scheduled jobs, routines, tools and grants, workspace, settings. |
-| `/settings` | Platform settings: AI providers and models, the organization prompt and prompt templates, permissions, notification preferences, platform settings and diagnostics. `/settings/resources` holds the resource registry (MCP servers, tools, Git, REST, SSH). |
+| `/resources`, `/ai-models` | Resource registry and AI model catalog. Members can view resources and their granted models. Platform admins can edit both. |
+| `/permissions`, `/preferences` | Access requests and standing grants, and personal notification preferences. |
+| `/users`, `/templates`, `/platform-settings` | Admin pages for users and model grants, prompt templates, the organization prompt, platform settings and diagnostics. |
+| `/settings` | Redirects old bookmarks, including `?tab=…` and `/settings/resources/…`, to the new pages. |
 | `/costs` | Spend across squads and agents. |
 | `/audit` | The audit log. |
 | `/about` | Version and build. |

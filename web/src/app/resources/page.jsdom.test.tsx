@@ -1,4 +1,4 @@
-// S-401: Settings → Resources on one page (sections, index counts, Add
+// S-401: Resources on one page (sections, index counts, Add
 // and Edit per type, one-line empty states, member view).
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -11,11 +11,6 @@ const env = vi.hoisted(() => ({
   api: {} as Record<string, { data?: unknown; loading?: boolean; error?: string }>,
   paths: [] as string[],
   refreshed: [] as string[],
-  pushed: [] as string[],
-}));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: (href: string) => env.pushed.push(href) }),
 }));
 
 vi.mock("next/link", () => ({
@@ -25,30 +20,32 @@ vi.mock("next/link", () => ({
     </a>
   ),
 }));
-vi.mock("../../../components/DeleteResourceButton", () => ({
+vi.mock("../../components/DeleteResourceButton", () => ({
   DeleteResourceButton: ({ path }: { path: string }) => <button type="button" data-path={path}>Delete</button>,
 }));
 
 function fakeModal(testId: string) {
-  return (p: ModalProps) => (
-    <div data-testid={testId} data-resource={p.resource?.name ?? ""} data-type={p.resourceType ?? ""}>
-      <button type="button" onClick={p.onSaved}>
-        Save
-      </button>
-    </div>
-  );
+  return function FakeModal(p: ModalProps) {
+    return (
+      <div data-testid={testId} data-resource={p.resource?.name ?? ""} data-type={p.resourceType ?? ""}>
+        <button type="button" onClick={p.onSaved}>
+          Save
+        </button>
+      </div>
+    );
+  };
 }
-vi.mock("../../../components/RestResourcePanel", () => ({ RestResourceModal: fakeModal("rest-modal") }));
-vi.mock("../../../components/GitResourcePanel", () => ({ GitResourceModal: fakeModal("git-modal") }));
-vi.mock("../../../components/SshResourcePanel", () => ({ SshResourceModal: fakeModal("ssh-modal") }));
-vi.mock("../../../components/ResourceRegistryPanel", () => ({ ResourceModal: fakeModal("generic-modal") }));
-vi.mock("../../../components/McpServerModal", () => ({ McpServerModal: fakeModal("mcp-modal") }));
+vi.mock("../../components/RestResourcePanel", () => ({ RestResourceModal: fakeModal("rest-modal") }));
+vi.mock("../../components/GitResourcePanel", () => ({ GitResourceModal: fakeModal("git-modal") }));
+vi.mock("../../components/SshResourcePanel", () => ({ SshResourceModal: fakeModal("ssh-modal") }));
+vi.mock("../../components/ResourceRegistryPanel", () => ({ ResourceModal: fakeModal("generic-modal") }));
+vi.mock("../../components/McpServerModal", () => ({ McpServerModal: fakeModal("mcp-modal") }));
 
-vi.mock("../../../lib/auth", () => ({
+vi.mock("../../lib/auth", () => ({
   useAuth: () => ({ token: "tok", mode: "dev", authed: true, user: { id: "u1", role: env.role } }),
 }));
 
-vi.mock("../../../lib/useApi", () => ({
+vi.mock("../../lib/useApi", () => ({
   useApi: (path: string) => {
     env.paths.push(path);
     const entry = env.api[path] ?? { data: [], loading: false, error: "" };
@@ -64,7 +61,6 @@ vi.mock("../../../lib/useApi", () => ({
 import ResourcesPage from "./page";
 
 beforeEach(() => {
-  env.pushed = [];
   env.role = "platform_admin";
   env.paths = [];
   env.refreshed = [];
@@ -131,7 +127,7 @@ describe("Resources page (admin)", () => {
     const jira = within(tools).getByRole("row", { name: /jira/ });
     expect(jira).toHaveTextContent("Registered");
     expect(jira).toHaveTextContent("1 agent");
-    expect(within(jira).getByRole("link", { name: "Configure jira" })).toHaveAttribute("href", "/settings/resources/tools/t1");
+    expect(within(jira).getByRole("link", { name: "Configure jira" })).toHaveAttribute("href", "/resources/tools/t1");
   });
 
   it("shows detail columns, MCP review counts and one-line empty rows", () => {
@@ -142,7 +138,7 @@ describe("Resources page (admin)", () => {
     expect(api).toHaveTextContent("Not metered");
     const mcp = screen.getByRole("region", { name: /^MCP servers/ });
     expect(within(mcp).getByText("1 to review")).toBeInTheDocument();
-    expect(within(mcp).getByRole("link", { name: "Review k8s-mcp tools" })).toHaveAttribute("href", "/settings/resources/mcp/m1");
+    expect(within(mcp).getByRole("link", { name: "Review k8s-mcp tools" })).toHaveAttribute("href", "/resources/mcp/m1");
     // MCP servers are added here and changed on their own page: no Edit, no Delete.
     expect(within(mcp).getAllByRole("button").map((b) => b.textContent)).toEqual(["Add MCP server"]);
     const ssh = screen.getByRole("region", { name: "SSH hosts" });
@@ -168,16 +164,10 @@ describe("Resources page (admin)", () => {
     expect(screen.getByTestId("generic-modal")).toHaveAttribute("data-type", "skills");
   });
 
-  it("keeps the Settings tab bar, with Resources selected", async () => {
-    const user = userEvent.setup();
+  it("has its own title without a second navigation bar", () => {
     render(<ResourcesPage />);
-    expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Resources" })).toHaveAttribute("aria-current", "page");
-    await user.click(screen.getByRole("button", { name: "Resources" }));
-    expect(env.pushed).toEqual([]);
-    await user.click(screen.getByRole("button", { name: "Users" }));
-    await user.click(screen.getByRole("button", { name: "Notifications" }));
-    expect(env.pushed).toEqual(["/settings?tab=users", "/settings?tab=notifications"]);
+    expect(screen.getByRole("heading", { level: 1, name: "Resources" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Users" })).not.toBeInTheDocument();
   });
 
   it("adds an MCP server with its own dialog, then refreshes the MCP list", async () => {

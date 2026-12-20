@@ -4733,3 +4733,10 @@ D
   - web: tsc clean; vitest 173 files and 2,487 tests pass. Sonarjs eslint is clean on the source files. Its hardcoded-IP findings are in test files, which sonar-project.properties indexes as tests.
   - agent-runtime: 1,001 tests pass. The 2 ShutdownDrainTest errors need fastapi, which is not installed locally.
 - Next: PR, CI, review by Sherlock.
+
+## 2026-12-20 — Separate navigation, settings pages and preferences
+
+- Group the menu by Work, Governance and Admin. Remember sidebar collapse, provide phone navigation with More and the theme switch, and keep squad owners' scoped audit link.
+- Split Settings into addressable pages, preserve old bookmarks, and show members their granted models read-only.
+- Updated AppShell, the menu and breadcrumb helpers, route handlers, settings panels, resources, audit navigation, tests, globals.css, web README and web-app-ux §§2 and 3.8.
+- Ran Vitest in UTC (173 files, 2,510 tests passed), TypeScript and targeted ESLint with the TypeScript 6 compatibility adapter. Checked both roles and themes, drawer keyboard behaviour, persistence and 17 route and role combinations in Playwright.

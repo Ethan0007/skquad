@@ -44,7 +44,7 @@ describe("navItemActive (S-397 flat menu)", () => {
 
   it("matches other items by path segment, not by prefix", () => {
     expect(navItemActive("/costs", "/costs")).toBe(true);
-    expect(navItemActive("/settings/models", "/settings")).toBe(true);
+    expect(navItemActive("/resources/tools/exec", "/resources")).toBe(true);
     expect(navItemActive("/agentsx", "/agents")).toBe(false);
     expect(navItemActive("/dashboard", "/inbox")).toBe(false);
   });

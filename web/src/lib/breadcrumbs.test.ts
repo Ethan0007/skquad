@@ -15,7 +15,9 @@ describe("breadcrumbsForPath", () => {
     expect(breadcrumbsForPath("/dashboard")).toEqual([{ label: "Dashboard", href: null }]);
     expect(breadcrumbsForPath("/inbox")).toEqual([{ label: "Inbox", href: null }]);
     expect(breadcrumbsForPath("/costs")).toEqual([{ label: "Cost management", href: null }]);
-    expect(breadcrumbsForPath("/settings")).toEqual([{ label: "Settings", href: null }]);
+    expect(breadcrumbsForPath("/ai-models")).toEqual([{ label: "AI models", href: null }]);
+    expect(breadcrumbsForPath("/platform-settings")).toEqual([{ label: "Platform settings", href: null }]);
+    expect(breadcrumbsForPath("/preferences")).toEqual([{ label: "Preferences", href: null }]);
   });
 
   it("links all crumbs except the last", () => {
@@ -91,34 +93,27 @@ describe("breadcrumbsForPath", () => {
     ]);
   });
 
-  // S-204 follow-up: the Settings > Resources > Tools breadcrumb chain
-  // must link every level that now has a real page.
-  it("links every level of the Settings > Resources > Tools chain", () => {
-    expect(breadcrumbsForPath("/settings/resources")).toEqual([
-      { label: "Settings", href: "/settings" },
+  it("links every level of the Resources > Tools chain", () => {
+    expect(breadcrumbsForPath("/resources")).toEqual([
       { label: "Resources", href: null },
     ]);
-    expect(breadcrumbsForPath("/settings/resources/tools")).toEqual([
-      { label: "Settings", href: "/settings" },
-      { label: "Resources", href: "/settings/resources" },
+    expect(breadcrumbsForPath("/resources/tools")).toEqual([
+      { label: "Resources", href: "/resources" },
       { label: "Tools", href: null },
     ]);
-    expect(breadcrumbsForPath("/settings/resources/tools/exec")).toEqual([
-      { label: "Settings", href: "/settings" },
-      { label: "Resources", href: "/settings/resources" },
-      { label: "Tools", href: "/settings/resources/tools" },
+    expect(breadcrumbsForPath("/resources/tools/exec")).toEqual([
+      { label: "Resources", href: "/resources" },
+      { label: "Tools", href: "/resources/tools" },
       { label: "Exec", href: null },
     ]);
-    expect(breadcrumbsForPath("/settings/resources/knowledge-bases")).toEqual([
-      { label: "Settings", href: "/settings" },
-      { label: "Resources", href: "/settings/resources" },
+    expect(breadcrumbsForPath("/resources/knowledge-bases")).toEqual([
+      { label: "Resources", href: "/resources" },
       { label: "Knowledge bases", href: null },
     ]);
   });
 
   it("humanises unknown static segments", () => {
-    expect(breadcrumbsForPath("/settings/billing_settings")).toEqual([
-      { label: "Settings", href: "/settings" },
+    expect(breadcrumbsForPath("/billing_settings")).toEqual([
       { label: "Billing settings", href: null },
     ]);
   });
