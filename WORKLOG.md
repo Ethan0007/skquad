@@ -4512,3 +4512,9 @@ D
 - Commands: both chart checks pass; helm template renders the proxy as skquad-http-proxy.
 - Result: PR opened.
 - Next: D7 step 3 (stop publishing skquad-browser-proxy; the workflow change is Sherlock's); ADR-0030 PR 3.
+
+## 2026-12-19 — Keep the squad draft open when Escape closes the template menu
+
+- Consume Escape while the template menu is open and return focus to its trigger. Leave the surrounding dialog open with the current draft. (#1134)
+- Updated `docs/web-app-ux.md`, `app/squads/page.jsdom.test.tsx`, `components/PromptTemplatePicker.tsx`.
+- From `web`, `vitest run --maxWorkers=1 src/app/squads/page.jsdom.test.tsx` passed all 17 tests. `git diff --check` passed.
