@@ -857,9 +857,10 @@ hosts); the render fails otherwise.
   the operator restarts for its new env and updates every per-agent
   browser Deployment. Page loads fail until a browser pod has the new URL
   and the new proxy is ready: expect a minute or two. The image is
-  `ghcr.io/skquad-ai/skquad-http-proxy` (`browserService.proxyImage`),
-  also published as `skquad-browser-proxy`. `ghcr.io/skquad-ai` holds
-  builds from 0.2.684 on; older builds stay under `ghcr.io/rossbrigoli`.
+  `ghcr.io/skquad-ai/skquad-http-proxy` (`browserService.proxyImage`).
+  `ghcr.io/skquad-ai` holds builds from 0.2.684 on; the retired name
+  `skquad-browser-proxy` gets no new tags after the retirement merged, and older builds stay under
+  `ghcr.io/rossbrigoli`.
   A pin from 0.2.668 to 0.2.683 needs `proxyImage.repository` set to
   `ghcr.io/rossbrigoli/skquad-http-proxy`, and one before 0.2.668 needs
   `ghcr.io/rossbrigoli/skquad-browser-proxy`.
@@ -945,6 +946,72 @@ Until the class exists again, new browser pods are refused and show Error
 with reason `config`. Running pods keep their old priority until they are
 recreated. With `priorityClass.create: false`, the class named by
 `priorityClass.name` must already exist.
+
+### Moving Browsers into Squad Namespaces
+
+`browserService.perAgent.namespace: squad`, the default, runs each agent's
+browser in its squad namespace instead of `skquad-browser` (ADR-0030,
+docs/browser-per-agent.md §3.7). The operator, tool-gateway and
+control-plane images must support it (0.2.693 on); an older operator
+ignores the setting and keeps browsers in `skquad-browser`, so chart and
+images can upgrade in either order. An install with
+per-agent mode on that upgrades from a chart whose default was `browser`
+moves its browsers once the new images run; to keep them where they are,
+set `browser` before the upgrade. The move:
+
+1. Check that `browserService.perAgent.resources` sets CPU and memory
+   requests and limits (the defaults do). Without them the operator
+   disables per-agent create and browsers show Error `config`.
+2. Set the value and sync. The operator and gateway restart with
+   `SKQUAD_BROWSER_PER_AGENT_NAMESPACE=squad`.
+3. The squad reconciler adds `allow-browser-ingress`,
+   `allow-browser-proxy-egress`, the `skquad-operator-squad-browser`
+   RoleBinding and the quota room to every squad namespace. For each agent
+   with a browser, the operator creates the browser set in the squad
+   namespace and deletes the old one in `skquad-browser`. An open browser
+   session is lost once.
+4. Check one squad:
+
+   ```bash
+   kubectl --namespace <squad-namespace> get networkpolicy allow-browser-ingress allow-browser-proxy-egress
+   kubectl --namespace <squad-namespace> get rolebinding skquad-operator-squad-browser
+   kubectl --namespace <squad-namespace> get deploy,svc -l skquad.io/browser-mode=per-agent
+   kubectl --namespace skquad-browser get deploy -l skquad.io/browser-mode=per-agent
+   ```
+
+   The last command should list nothing once every agent has reconciled.
+   The orphan sweeper (start and every 15 minutes) removes anything left.
+
+For about a minute after the switch the operator log can show `Forbidden`
+errors on `services` in squad namespaces: agent reconciles reach a squad
+namespace before the squad reconciler has created the operator's
+RoleBinding there. They retry and stop once the bindings exist; errors
+that last longer point at a missing `skquad-operator-squad-browser`
+ClusterRole or binding.
+
+Squad namespaces enforce Pod Security `restricted` (the operator sets
+`enforce`, `audit` and `warn`). Agent and browser pods meet it. A pod
+created by hand in a squad namespace, for debugging or a drill, must meet
+it too, or the API server rejects it: run as non-root, no privilege
+escalation, all capabilities dropped, `RuntimeDefault` seccomp, no host
+namespaces or host paths. The drills' pods do. Do not change or remove
+these labels by hand: the operator sets them again on its next reconcile.
+
+Right after a switch, the gateway may still hold an agent's cached policy
+snapshot for up to its cache TTL (`SKQUAD_TOOL_GATEWAY_POLICY_TTL`, default
+30 s). Browser calls in that window can fail as `browser_starting` or
+`browser_namespace_unknown`, and open browser sessions end with the moved
+pod. This is expected and clears on its own.
+
+To move back, set `browser` and sync. The operator recreates each browser in
+`skquad-browser` and removes the squad-namespace set; the squad policies and
+quota room go, and the operator's RoleBinding stays in a squad namespace only
+while a browser set is still left there.
+
+If browser calls fail with `browser_namespace_unknown`, the gateway found no
+usable squad namespace in the agent's policy snapshot. Check that the agent's
+squad exists, and that the control-plane image includes `squad_namespace` in
+the snapshot.
 
 ### Turning Per-agent Mode Off
 
@@ -1357,6 +1424,62 @@ Exit 0 means every check passed. If a spoof check fails, ADR-0029 D4 names
 the fixes: per-node nftables rules that drop forged pod sources, or a
 network plugin change. Offline tests:
 `bash scripts/security-drills/tests/egress_spoof_drill_test.sh`.
+
+### Security Drill: Browsers in Squad Namespaces (ADR-0030)
+
+Run this after moving browsers into squad namespaces (see "Moving Browsers
+into Squad Namespaces"), and before Pod Security `restricted` is enforced
+on squad namespaces or the chart's default changes to `squad`. It checks
+that a browser pod in a squad namespace reaches only DNS and the shared
+proxy, that agent pods and pods with no role cannot reach it, and that no
+pod in any squad namespace would be rejected under `restricted`.
+
+Before the run, have an agent make a browser tool call: browser pods scale
+to zero when idle, and the drill needs a Running one. For the full set,
+also have a second agent browse (the browser-to-browser check) and keep an
+agent of the drilled squad awake (the browser-to-agent check); without
+them those checks are INFO.
+
+```bash
+bash scripts/security-drills/browser_squad_ns_drill.sh
+# or pick the squad: SQUAD_NS=<squad-namespace> bash scripts/security-drills/browser_squad_ns_drill.sh
+```
+
+It stops with exit 2 when the operator is not in squad mode, when no
+browser pod is Running in a squad namespace, or when that namespace's quota
+has no room for its two drill pods. Then:
+
+1. Pod Security, before the drill makes pods: every squad namespace has
+   `audit` and `warn` at `restricted`, and a server-side dry run of
+   `enforce=restricted` warns about no pod.
+2. No per-agent browser Deployment is left in `skquad-browser`.
+3. The browser pod and the squad's agent pods have no ServiceAccount token.
+4. From the browser pod (every exec goes through the same scrubbed `node`
+   exec as the per-agent drill, so its token stays unreadable): its own
+   `/healthz` answers and the shared proxy fetches `INTERNET_URL` (the
+   controls); direct internet, the Kubernetes API, the API server (public
+   and internal listener), the tool gateway, the LLM gateway, link-local
+   metadata, `LAB_IP` when set, a Running agent pod and another agent's
+   browser pod are blocked.
+5. From `skquad-drill-bns-agent-<time>`, a drill pod with the agent role
+   label: the API server answers (the control); the browser pod and its
+   Service are blocked.
+6. From `skquad-drill-bns-norole-<time>`, a drill pod with no role label:
+   DNS resolves (the control); the API server, the browser pod and its
+   Service are blocked, by IP.
+
+Blocked means curl timed out or was refused; on the k3s test cluster the
+policy controller refuses, so expect exit 7. A name that does not resolve is a
+FAIL, because DNS is open to every pod. When a position's control fails,
+its blocked checks are INFO, not PASS. The drill pods meet `restricted`,
+mount no ServiceAccount token, end themselves after `DRILL_MAX_RUNTIME`
+seconds and are deleted on exit (`KEEP_PODS=1` keeps them). It needs
+kubectl rights to list pods, namespaces, Services and Deployments
+cluster-wide, read the operator Deployment and the squad's ResourceQuota,
+create, delete and exec into pods in the squad namespace, and patch
+namespaces (the dry run). Results go to the drills' daily JSON file under
+`browser-squad-ns`. Exit 0 means every check passed. Offline tests:
+`bash scripts/security-drills/tests/browser_squad_ns_drill_test.sh`.
 
 ## Security and RBAC Notes
 

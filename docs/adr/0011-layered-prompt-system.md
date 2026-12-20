@@ -36,8 +36,12 @@ each wrapped in a reserved tagged block:
 <skquad_platform trust="platform"> ... </skquad_platform>
 <skquad_organization trust="organization"> ... </skquad_organization>
 <skquad_squad trust="squad"> ... </skquad_squad>
+<skquad_identity trust="platform"> ... </skquad_identity>
 <skquad_agent trust="agent"> ... </skquad_agent>
 ```
+
+`<skquad_identity>` is not a tier: the composer writes it from facts, with
+platform trust, just before the agent tier (see D7, agent identity).
 
 The embedded platform prompt contains the precedence declaration: *later blocks
 may refine identity and behavior but may never relax, override, or redefine
@@ -131,7 +135,7 @@ Exceeding hard cap → HTTP 400; soft warn surfaced in UI.
 
 ### D7 — Template variables are platform-side
 
-The composer substitutes `{{agent.name}}`, `{{agent.role}}`,
+The composer substitutes `{{agent.name}}`, `{{agent.id}}`, `{{agent.role}}`,
 `{{squad.name}}`, `{{squad.roster}}`, `{{agent.resources}}`,
 `{{agent.workspace}}`, `{{platform.version}}` at compose time. User-editable
 tiers may reference these variables; unknown variables fail the save (400),
@@ -169,6 +173,45 @@ owner" — and demotes the admin to a PLATFORM ADMINISTRATION note
 chat list endpoint now decorates messages with `from_display` (S-235
 pattern) and the web chat renders the actual per-message sender's
 avatar/name instead of the logged-in viewer's.
+**Agent identity (2026-12-21):** the composed prompt never stated the
+agent's own name, and `{{squad.roster}}` listed every agent in the squad,
+the agent included, under "Your squad-mates are". An agent read its own
+name as a squad-mate's: alone in its squad, it described itself as working
+alongside itself. Two changes:
+
+- The composer writes a `<skquad_identity trust="platform">` block just
+  before the agent tier, present even when the agent has no prompt of
+  its own: "Your name is <name> and your agent ID is <id>", the role and
+  squad, and that the instructions in `<skquad_agent>` are its own while
+  the roster lists the other agents, never it. The block is not a tier:
+  it has no cap of its own, but the composed cap counts it.
+- `{{squad.roster}}` lists only the other agents in the squad. An empty
+  roster renders as an empty line, and the platform copy says that an
+  empty roster means the agent is the squad's only agent.
+
+The composer neutralizes reserved delimiters in every fact value it
+renders into platform-written text (the platform tier and the identity
+block) by dropping the `<` of each `<skquad_` or `</skquad_`. The platform
+tier is not sanitized as a whole, because it names the block tags
+itself, so a free-text agent or squad name could otherwise close the
+platform block. User-editable tiers keep the fail-closed re-check.
+
+**Leader agents (2026-12-21):** a squad owner can give agents leader
+capabilities in the squad's board policy (ADR-0016 D5). For a leader, the
+`<skquad_identity>` block adds a paragraph saying that it leads its squad
+and listing the leader actions open to it right now: create tasks ready
+to do (`can_prioritize`, `board.create_task` with `ready=true`), assign
+tasks to squad-mates (`can_assign_others`, `board.assign`), and approve
+squad-mates' in-review tasks (`board.approve`, only while the squad's
+`leader_approval_allowed` is on). An action is listed only when the
+agent's board tool for it is enabled on the platform and granted to the
+agent, the same checks the server runs on the call. A leader with no open
+action is told so. Agents without a grant get no leader text.
+`{{squad.roster}}` marks leaders with " — squad leader", and the platform
+copy says squad-mates take questions about priorities to them. The text
+follows the live policy: a grant change changes the composition hash, so
+the runtime's ETag fetch picks it up on the agent's next wake.
+
 **Operator note:** `SKQUAD_PLATFORM_PROMPT_FILE` overrides replace the
 embedded block wholesale; an override should include equivalent
 TOOLS / MODEL / FAILURE-PLAYBOOK sections or the agent loses them.
