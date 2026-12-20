@@ -4548,6 +4548,20 @@ D
   - the runbook covers the cache window right after a mode switch.
 - Next: PR, review, then PR 4 (the drill, which must expect that cache window; then enforce, and the default flips to squad). Agent egress stays off until S-485.
 
+## 2026-12-20 00:35 ACDT — S-467 D7 step 3: stop publishing skquad-browser-proxy (Sherlock)
+
+- Objective: ADR-0029 D7 step 3. The image workflows publish only `skquad-http-proxy`; the old name is retired (last dual-published tag 0.2.686).
+- Files changed: .github/workflows/images.yml (matrix image → skquad-http-proxy, extra_images line removed), .github/workflows/image-scan.yml (scan the new name), charts/skquad/values.yaml + README, browser-proxy/README.md, docs/ci-cd.md, docs/operator-runbook.md, docs/adr/0029-agent-egress-proxy.md (close-out note).
+- Commands: both workflow YAMLs parse; check_browser_proxy_template.sh, check_browser_per_agent_template.sh, check_internal_names.sh, check_docs_freshness.sh all pass.
+- Context: step 2 merged as f6637b59 (#1117); k3s http-proxy verified 2/2 on ghcr.io/skquad-ai/skquad-http-proxy:0.2.684 with curl-through from skquad-browser (http+https 200).
+- Result: PR opened.
+
+## 2026-12-20 17:35 ACDT — S-467 D7 step 3 fix-up: no pinned "last tag" for the retired name (Sherlock)
+
+- objective: CC review note on #1166 — docs/comments claimed skquad-browser-proxy's last tag is 0.2.686, but every Images run before #1166 merges keeps dual-publishing the old name (0.2.687/0.2.689/0.2.693 already exist). Name no version.
+- files changed: images.yml comment, browser-proxy/README.md, charts/skquad/values.yaml, docs/adr/0029, docs/ci-cd.md, docs/operator-runbook.md — all now say "the last release built before the retirement merged".
+- command/test run: grep shows no 0.2.686 outside WORKLOG; images.yml parses.
+- result: pushed to sherlock/S-467-d7-step3.
 ## 2026-12-20 18:10 ACDT — S-468 hotfix: operator RBAC for the browser NetworkPolicy names (Sherlock)
 
 - objective: live deploy check of #1119 (eb2c0661, deployed as train 0.2.693) found every squad reconcile failing in browser mode: `networkpolicies "allow-browser-ingress" is forbidden: cannot delete ... in namespace <every squad ns>`. ensureBrowserIngressNetworkPolicy deletes the policy when mode=browser, but the operator's netpol get/delete rule is resourceNames-scoped and lists only the five base policies; the browser names were never added. The ensureers loop aborts before ensureOperatorBrowserRBAC and ensureResourceQuota.
