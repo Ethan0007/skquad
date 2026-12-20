@@ -286,7 +286,8 @@ admins; members see some of them read-only.
   dialog, `(you)` marker, server-side last-admin guard surfaced as a
   readable message; changes audited as `user.role_changed`) and
   **Manage models** (per-user AI model grants; removals in use by running
-  agents require an explicit force retry).
+  agents require an explicit force retry). The checklist stays disabled
+  until the current grants load each time the dialog opens.
 - **Permissions** (members see it too) — three counters
   (waiting for you, active standing grants, expiring within 14 days), then
   **Access requests**: the owner and admin queues merged, newest first, with
