@@ -4512,3 +4512,9 @@ D
 - Commands: both chart checks pass; helm template renders the proxy as skquad-http-proxy.
 - Result: PR opened.
 - Next: D7 step 3 (stop publishing skquad-browser-proxy; the workflow change is Sherlock's); ADR-0030 PR 3.
+
+## 2026-12-19 — Month-to-date cost in both directories (#1136)
+
+- Request 31 rolling days for the Agents and Squads cards. This includes day one of every UTC month and retains activity from the preceding month.
+- Updated `web/src/lib/directory.ts`, the Agents and Squads pages and their tests, and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 src/lib/directory.test.ts src/app/agents/page.jsdom.test.tsx src/app/squads/page.jsdom.test.tsx` passed all 45 tests. ESLint on changed files passed with the TypeScript 6 API because typescript-eslint rejects 7.0. Two existing warnings remain in the Agents tests and Squads page. `git diff --check` passed.

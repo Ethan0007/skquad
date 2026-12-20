@@ -50,8 +50,9 @@ The Squads page and the Agents directory share one filter bar:
   errored, Active if any is running, else Idle);
 - an owner picker.
 
-Both use one card grid (348 px columns, as many per row as fit). The
-dashboard, the squad Overview and the Agents directory share one agent card.
+Both use one card grid (348 px columns, as many per row as fit). Their
+costs cover the current UTC month from the first day through today.
+The dashboard, the squad Overview and the Agents directory share one agent card.
 
 ---
 
