@@ -4512,3 +4512,9 @@ D
 - Commands: both chart checks pass; helm template renders the proxy as skquad-http-proxy.
 - Result: PR opened.
 - Next: D7 step 3 (stop publishing skquad-browser-proxy; the workflow change is Sherlock's); ADR-0030 PR 3.
+
+## 2026-12-19 — Keep registered tool manifests as structured JSON (#1132)
+
+- Share manifest parsing between registration and editing. Send objects or arrays and recover JSON text previously saved as strings.
+- Updated `resourceManifest.ts`, `ResourceRegistryPanel.tsx`, `ResourceRegistryPanel.jsdom.test.tsx`, `app/settings/resources/tools/[toolId]/page.tsx`, `app/settings/resources/tools/[toolId]/page.jsdom.test.tsx` and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 'src/app/settings/resources/tools/[toolId]/page.jsdom.test.tsx' 'ResourceRegistryPanel.jsdom.test.tsx'` passed all 34 tests. ESLint passed for the changed source files with a local TypeScript 6 preload for typescript-eslint compatibility.
