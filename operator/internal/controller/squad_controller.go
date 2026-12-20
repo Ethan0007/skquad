@@ -11,7 +11,6 @@ import (
 	networkingv1 "k8s.io/api/networking/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/intstr"
@@ -59,6 +58,13 @@ type SquadReconciler struct {
 	// Egress (ADR-0029) is the agent egress setting: the proxy policy for
 	// squads with hosts, and the PublicEgressGrant condition's release.
 	Egress AgentEgressConfig
+	// Browser (ADR-0030) is the per-agent browser config: with
+	// InSquadNamespace, browser policies, the operator's browser binding
+	// and quota room in each squad namespace.
+	Browser BrowserConfig
+	// OperatorServiceAccountName is the operator's own ServiceAccount (in
+	// the Squad resource's namespace), the subject of the browser binding.
+	OperatorServiceAccountName string
 }
 
 // Reconcile ensures the squad namespace exists and records basic status.
@@ -126,6 +132,9 @@ func (r *SquadReconciler) ensureBaseResources(ctx context.Context, squad *skquad
 		r.ensurePlatformEgressNetworkPolicy,
 		r.ensureGrantedEgressNetworkPolicy,
 		r.ensureHTTPProxyEgressNetworkPolicy,
+		r.ensureBrowserIngressNetworkPolicy,
+		r.ensureBrowserProxyEgressNetworkPolicy,
+		r.ensureOperatorBrowserRBAC,
 		r.ensureResourceQuota,
 	}
 	for _, ensure := range ensureers {
@@ -165,6 +174,9 @@ func (r *SquadReconciler) cleanupSquad(ctx context.Context, squad *skquadv1.Squa
 		&networkingv1.NetworkPolicy{ObjectMeta: metav1.ObjectMeta{Name: platformEgressPolicyName, Namespace: namespaceName}},
 		&networkingv1.NetworkPolicy{ObjectMeta: metav1.ObjectMeta{Name: grantedEgressPolicyName, Namespace: namespaceName}},
 		&networkingv1.NetworkPolicy{ObjectMeta: metav1.ObjectMeta{Name: httpProxyEgressPolicyName, Namespace: namespaceName}},
+		&networkingv1.NetworkPolicy{ObjectMeta: metav1.ObjectMeta{Name: browserIngressPolicyName, Namespace: namespaceName}},
+		&networkingv1.NetworkPolicy{ObjectMeta: metav1.ObjectMeta{Name: browserProxyEgressPolicyName, Namespace: namespaceName}},
+		&rbacv1.RoleBinding{ObjectMeta: metav1.ObjectMeta{Name: operatorBrowserBinding, Namespace: namespaceName}},
 		&rbacv1.RoleBinding{ObjectMeta: metav1.ObjectMeta{Name: apiSecretWriterBinding, Namespace: namespaceName}},
 		&rbacv1.Role{ObjectMeta: metav1.ObjectMeta{Name: apiSecretWriterRoleName, Namespace: namespaceName}},
 		&rbacv1.RoleBinding{ObjectMeta: metav1.ObjectMeta{Name: apiWorkspaceExecBinding, Namespace: namespaceName}},
@@ -409,13 +421,7 @@ func (r *SquadReconciler) ensureResourceQuota(ctx context.Context, squad *skquad
 	}
 	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, quota, func() error {
 		ensureSquadLabels(&quota.Labels, squad)
-		quota.Spec.Hard = corev1.ResourceList{
-			corev1.ResourcePods:           resource.MustParse(defaultSquadPodQuota),
-			corev1.ResourceRequestsCPU:    resource.MustParse(defaultSquadCPURequests),
-			corev1.ResourceRequestsMemory: resource.MustParse(defaultSquadMemoryRequest),
-			corev1.ResourceLimitsCPU:      resource.MustParse(defaultSquadCPULimits),
-			corev1.ResourceLimitsMemory:   resource.MustParse(defaultSquadMemoryLimits),
-		}
+		quota.Spec.Hard = r.squadQuotaHard()
 		return nil
 	})
 	return err
@@ -572,22 +578,24 @@ func setCondition(conditions *[]metav1.Condition, condition metav1.Condition) {
 	*conditions = append(*conditions, condition)
 }
 
-// Pod Security Standards labels (ADR-0030 D5). Squad namespaces report
-// pods that would break "restricted" (audit log and API warnings) before
-// the level is enforced; enforcement is a later step, once the drill shows
-// no pod is flagged. An enforce label set by hand is left alone.
+// Pod Security Standards labels (ADR-0030 D5). Squad namespaces enforce
+// "restricted": the API server rejects a pod that breaks it, and audit and
+// warn report the same level. Agent and browser pods are built to meet it,
+// and the ADR-0030 drill checked that no running pod is flagged before
+// enforce was turned on. A different value set by hand is overwritten.
 const (
-	podSecurityAuditLabel = "pod-security.kubernetes.io/audit"
-	podSecurityWarnLabel  = "pod-security.kubernetes.io/warn"
-	podSecurityRestricted = "restricted"
+	podSecurityEnforceLabel = "pod-security.kubernetes.io/enforce"
+	podSecurityAuditLabel   = "pod-security.kubernetes.io/audit"
+	podSecurityWarnLabel    = "pod-security.kubernetes.io/warn"
+	podSecurityRestricted   = "restricted"
 )
 
-// ensureSquadPodSecurityLabels sets the audit and warn modes. Enforce is
-// switched on by an operator change, never by hand on the namespace.
+// ensureSquadPodSecurityLabels sets enforce, audit and warn to restricted.
 func ensureSquadPodSecurityLabels(labels *map[string]string) {
 	if *labels == nil {
 		*labels = map[string]string{}
 	}
+	(*labels)[podSecurityEnforceLabel] = podSecurityRestricted
 	(*labels)[podSecurityAuditLabel] = podSecurityRestricted
 	(*labels)[podSecurityWarnLabel] = podSecurityRestricted
 }
