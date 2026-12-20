@@ -28,7 +28,11 @@ follow.
 
 ## 2. Navigation
 
-The app has a menu on the left and a slim breadcrumb bar on top.
+The app has a menu on the left and a slim breadcrumb bar on top. Both,
+and the sign-in check, belong to the app's root layout, so they stay in
+place while pages change: only the content area is replaced, and while
+the next page loads it shows the animated skquad mark (still under
+reduced motion). `/` opens the dashboard.
 
 | Menu item | Route | What it holds |
 | --- | --- | --- |
@@ -52,6 +56,9 @@ The Squads page and the Agents directory share one filter bar:
 
 Both use one card grid (348 px columns, as many per row as fit). The
 dashboard, the squad Overview and the Agents directory share one agent card.
+A squad leader (an agent with a leader capability, set in the squad's
+Settings) has a Leader badge after its name on the card and in the agent
+page header.
 
 ---
 
@@ -81,7 +88,11 @@ The Inbox holds what needs the user: approval requests from agents
 (commands, Git pushes, gated tool calls), access requests, and messages.
 The views are My inbox, All messages and Unread only. An approval can be
 answered here or in the agent's chat (§3.4). Whichever is answered first
-wins, and the other place shows the answer, who gave it and when.
+wins, and the other place shows the answer, who gave it and when. An
+answered approval leaves Unread. One nobody answers expires after the
+platform's approval expiry (48 hours by default, §3.8): its card reads
+Expired and it leaves Unread too. While an agent has an approval waiting,
+its status chip reads **Waiting for approval**.
 
 ### 3.3 Squads
 
@@ -98,7 +109,28 @@ A squad has four tabs:
 - **Settings:** squad context, the board policy (leader capabilities per
   agent, daily reopen and unblock caps;
   [ADR-0016](adr/0016-agent-driven-board-transitions.md)), access grants for
-  other users, and the danger zone.
+  other users, internet access, and the danger zone.
+
+**Internet access** ([ADR-0029](adr/0029-agent-egress-proxy.md)) is the list
+of public hosts the squad's agents may reach through the platform's proxy:
+the programs an agent runs in its workspace (package managers, git, curl).
+The web fetch and browser tools are set up separately. The owner edits one
+host per line (an exact name, or `*.example.com` for every subdomain), and
+ticks presets for the npm, PyPI, Go and crates.io registries, each of which
+adds that registry's hosts. Up to 100 hosts. The control plane checks every
+entry. Content hosts such as `github.com` are allowed but carry a warning,
+which is shown in plain words under the list. The squad's direct network
+grants are listed read-only, and saving the host list leaves them as they
+are. Saving tells the owner what happens next:
+- the list is in force within a minute;
+- the agents restart once (when the list goes from empty to not empty, or
+  back);
+- or, while the platform has agent internet access off, the list is saved
+  but not in force yet. A notice above the list says so too.
+
+A platform admin sees the section read-only; a squad owner's edits use the
+version they read, and if someone else saved first the latest version is
+loaded and the edits are kept.
 
 The squad's layer of the layered prompt is edited at `/squads/{id}/prompt`
 ([ADR-0011](adr/0011-layered-prompt-system.md)).
@@ -312,7 +344,9 @@ admins; members see some of them read-only.
   Budgets, one switch per alert, saved through the shared save bar.
 - **Platform** — Scaling (agents sleep after so many minutes without
   activity), the embedder runtime, agent CPU and memory (requests and
-  limits), and gateway convergence ("Reconcile gateway models").
+  limits), how long approval requests wait for an answer before they
+  expire (1 to 720 hours, 48 by default), and gateway convergence
+  ("Reconcile gateway models").
 
 Role is the only per-user control. Identity provider settings are set at
 install time (Helm values), not in the app.
