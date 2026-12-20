@@ -972,12 +972,12 @@ browserService:
   image:
     repository: ghcr.io/skquad-ai/skquad-browser-service
     tag: ""
-  # The http-proxy image (ADR-0029 D7), also published as
-  # skquad-browser-proxy until that name is retired. ghcr.io/skquad-ai
-  # holds builds from 0.2.684 on. Older builds stay under
-  # ghcr.io/rossbrigoli: a pin from 0.2.668 to 0.2.683 needs
-  # repository: ghcr.io/rossbrigoli/skquad-http-proxy, and one before
-  # 0.2.668 needs ghcr.io/rossbrigoli/skquad-browser-proxy.
+  # The http-proxy image (ADR-0029 D7). ghcr.io/skquad-ai holds
+  # builds from 0.2.684 on; the retired name skquad-browser-proxy gets no
+  # new tags after this change merged. Older builds stay under ghcr.io/rossbrigoli: a pin from
+  # 0.2.668 to 0.2.683 needs repository:
+  # ghcr.io/rossbrigoli/skquad-http-proxy, and one before 0.2.668 needs
+  # ghcr.io/rossbrigoli/skquad-browser-proxy.
   proxyImage:
     repository: ghcr.io/skquad-ai/skquad-http-proxy
     tag: ""
@@ -1088,6 +1088,15 @@ browserService:
   # browser-service images that support it are pinned (chart/image skew).
   perAgent:
     enabled: false
+    # Where per-agent browser pods run (ADR-0030): "squad" (the default)
+    # runs each agent's browser in its squad namespace, counted against the
+    # squad quota and reachable only from the tool gateway; "browser" keeps
+    # them in browserService.namespace. Switching moves every browser once
+    # (an open browser session is lost). In squad mode the browser
+    # resources must set cpu and memory requests and limits. Needs
+    # operator, tool-gateway and control-plane images from 0.2.693 on;
+    # older images ignore it and keep browsers in browserService.namespace.
+    namespace: squad
     # Object names are <namePrefix><agentId>.
     namePrefix: browser-
     # Memory requests equal limits so the namespace quota counts real use.
