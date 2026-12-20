@@ -4512,3 +4512,9 @@ D
 - Commands: both chart checks pass; helm template renders the proxy as skquad-http-proxy.
 - Result: PR opened.
 - Next: D7 step 3 (stop publishing skquad-browser-proxy; the workflow change is Sherlock's); ADR-0030 PR 3.
+
+## 2026-12-19 — Keep workspace listings in sync with folder navigation (#1125)
+
+- Ignore stale listings, errors and wake-up retries. Refresh the current folder after file operations.
+- Updated `WorkspaceExplorer.tsx`, `WorkspaceExplorer.jsdom.test.tsx` and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 'WorkspaceExplorer.jsdom.test.tsx'` passed all 32 tests. ESLint passed for the changed source files with a local TypeScript 6 preload for typescript-eslint compatibility.
