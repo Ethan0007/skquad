@@ -4512,3 +4512,9 @@ D
 - Commands: both chart checks pass; helm template renders the proxy as skquad-http-proxy.
 - Result: PR opened.
 - Next: D7 step 3 (stop publishing skquad-browser-proxy; the workflow change is Sherlock's); ADR-0030 PR 3.
+
+## 2026-12-19 — Daily cost chart identity (#1131)
+
+- Keep same-named agents in separate rows and remove their bars and rows when the grouping changes. The chart uses series IDs and a distinct key for Other.
+- Updated `web/src/lib/usage.ts`, `BarChart.tsx`, usage and Costs page tests and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 src/lib/usage.test.ts src/components/BarChart.test.tsx src/app/costs/page.jsdom.test.tsx src/app/dashboard/page.jsdom.test.tsx` passed all 64 tests. ESLint on changed files passed with the TypeScript 6 API because typescript-eslint rejects 7.0. `git diff --check` passed.
