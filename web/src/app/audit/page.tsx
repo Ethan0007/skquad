@@ -19,7 +19,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { EmptyState } from "../../components/EmptyState";
-import { Loading } from "../../components/Loading";
 import { Select } from "../../components/Select";
 import { useAuth } from "../../lib/auth";
 import { isPlatformAdmin } from "../../lib/aimodels";
@@ -450,7 +449,7 @@ function AuditLog({
     return <EmptyState title="Pick a squad" hint="Squad audit history is scoped to squads you own." />;
   }
   if (loading) {
-    return <Loading block hint="Fetching recent audited events.">Loading audit log…</Loading>;
+    return <EmptyState title="Loading audit log…" hint="Fetching recent audited events." />;
   }
   if (error) {
     return <div className="notice error">{error}</div>;
@@ -474,7 +473,7 @@ function AuditLog({
           </span>
           {hasMore ? (
             <button type="button" className="btn" onClick={onLoadOlder} disabled={olderLoading}>
-              {olderLoading ? <Loading /> : "Load older events"}
+              {olderLoading ? "Loading…" : "Load older events"}
             </button>
           ) : null}
         </div>

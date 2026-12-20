@@ -1,12 +1,15 @@
 import type { ReactNode } from "react";
-import styles from "./Loading.module.css";
 
-// Use the mark alone inside controls with their own status semantics.
+// The animated skquad mark alone, for controls that carry their own status.
 export function LoadingMark() {
-  return <span className={styles.mark} aria-hidden="true" />;
+  return <span className="loading-mark" aria-hidden="true" />;
 }
 
-// Use the same mark for full sections, inline progress and icon-only controls.
+// A loading status with the skquad mark: `block` fills a section (route
+// loading, session check), the default sits inline (e.g. in a button), and
+// `compact` shows only the mark with `label` as its accessible name.
+// Both modes render <output>, whose implicit role is "status"; the classes
+// set its display. Styles: .loading-* in app/globals.css.
 export function Loading({
   block = false,
   compact = false,
@@ -22,17 +25,17 @@ export function Loading({
 }) {
   if (block) {
     return (
-      <div className={`empty-state ${styles.block}`} role="status">
+      <output className="empty-state loading-block">
         <LoadingMark />
         <span className="empty-title">{children ?? label}</span>
         {hint ? <span>{hint}</span> : null}
-      </div>
+      </output>
     );
   }
   return (
-    <span className={styles.inline} role="status" aria-label={compact ? label : undefined}>
+    <output className="loading-inline" aria-label={compact ? label : undefined}>
       <LoadingMark />
       {compact ? null : children ?? label}
-    </span>
+    </output>
   );
 }

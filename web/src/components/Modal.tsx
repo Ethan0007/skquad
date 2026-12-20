@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
-import { Loading } from "./Loading";
 
 // Minimal accessible modal: backdrop click + Escape close, focus moved into the
 // dialog on open. Forms inside should use their own submit handling.
@@ -13,8 +12,6 @@ export function Modal({
   danger = false,
   wide = false,
   wider = false,
-  panel = false,
-  subtitle,
 }: {
   readonly title: string;
   readonly onClose: () => void;
@@ -28,8 +25,6 @@ export function Modal({
   // (520px → 780px) so the prompt textarea and template controls breathe,
   // while staying responsive on small viewports.
   readonly wider?: boolean;
-  readonly panel?: boolean;
-  readonly subtitle?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
 
@@ -43,7 +38,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
-      className={panel ? "modal-backdrop creation-panel" : "modal-backdrop"}
+      className="modal-backdrop"
       aria-label={title}
       onCancel={(event) => {
         event.preventDefault();
@@ -61,19 +56,14 @@ export function Modal({
         }}
       >
         <div className={`modal-card${danger ? " modal-danger" : ""}${wide ? " modal-wide" : ""}${wider ? " modal-wider" : ""}`}>
-          <div className="modal-head">
-            {subtitle ? (
-              <div>
-                <h2>{title}</h2>
-                <p className="modal-subtitle">{subtitle}</p>
-              </div>
-            ) : <h2>{title}</h2>}
-            <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>
-              ×
-            </button>
-          </div>
-          <div className="modal-body">{children}</div>
-          {footer ? <div className="modal-foot">{footer}</div> : null}
+        <div className="modal-head">
+          <h2>{title}</h2>
+          <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>
+            ×
+          </button>
+        </div>
+        <div className="modal-body">{children}</div>
+        {footer ? <div className="modal-foot">{footer}</div> : null}
         </div>
       </div>
     </dialog>
@@ -85,7 +75,6 @@ export function ModalForm({
   onSubmit,
   children,
   submitLabel = "Save",
-  cancelLabel = "Cancel",
   submitDisabled = false,
   busy = false,
   error = "",
@@ -95,7 +84,6 @@ export function ModalForm({
   readonly onSubmit: () => void | Promise<void>;
   readonly children: ReactNode;
   readonly submitLabel?: string;
-  readonly cancelLabel?: string;
   readonly submitDisabled?: boolean;
   readonly busy?: boolean;
   readonly error?: string;
@@ -118,10 +106,10 @@ export function ModalForm({
       <div className="modal-foot">
         {testArea ? <div className="modal-test-slot">{testArea}</div> : null}
         <button type="button" className="btn" onClick={onCancel} disabled={busy}>
-          {cancelLabel}
+          Cancel
         </button>
         <button type="submit" className="btn btn-primary" disabled={busy || submitDisabled}>
-          {busy ? <Loading>Working…</Loading> : submitLabel}
+          {busy ? "Working…" : submitLabel}
         </button>
       </div>
     </form>

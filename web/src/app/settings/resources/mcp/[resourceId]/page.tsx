@@ -12,7 +12,6 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { EmptyState } from "../../../../../components/EmptyState";
-import { Loading } from "../../../../../components/Loading";
 import { McpToolsPanel } from "../../../../../components/McpToolsPanel";
 import { StatusChip } from "../../../../../components/StatusChip";
 import { useApi } from "../../../../../lib/useApi";
@@ -39,7 +38,7 @@ export default function McpResourcePage() {
           hint={resource.error || "This MCP resource does not exist (or you cannot access it)."}
         />
       ) : null}
-      {resource.loading && !resource.data ? <Loading block>Loading MCP server…</Loading> : null}
+      {resource.loading && !resource.data ? <div className="notice">Loading MCP server…</div> : null}
       {resource.data ? (
         <>
           <div className="section-head" style={{ marginTop: "var(--space-3)" }}>

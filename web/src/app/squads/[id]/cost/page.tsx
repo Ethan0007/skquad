@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Loading } from "../../../../components/Loading";
 import { MetricTile } from "../../../../components/MetricTile";
 import { useApi } from "../../../../lib/useApi";
 import { formatCost, formatTokens } from "../../../../lib/format";
@@ -19,12 +18,10 @@ export default function SquadCostPage() {
       <h2 className="sr-only">Cost</h2>
       {metering.error ? (
         <div className="notice error">{metering.error}</div>
-      ) : metering.loading && !metering.data ? (
-        <Loading block>Loading squad usage…</Loading>
       ) : (
         <div className="metric-grid">
-          <MetricTile label="Squad spend" value={formatCost(metering.data)} sub="lifetime" />
-          <MetricTile label="Tokens" value={formatTokens(metering.data)} sub="input · output" />
+          <MetricTile label="Squad spend" value={metering.loading ? "…" : formatCost(metering.data)} sub="lifetime" />
+          <MetricTile label="Tokens" value={metering.loading ? "…" : formatTokens(metering.data)} sub="input · output" />
         </div>
       )}
       <p className="field-hint">

@@ -8,7 +8,6 @@
 
 import { useEffect } from "react";
 import { notFound, useParams, useRouter } from "next/navigation";
-import { Loading } from "../../../../components/Loading";
 import { findResourceSection, resourceSectionHref } from "../../../../lib/resourceSections";
 
 export default function ResourceCategoryRedirect() {
@@ -26,6 +25,6 @@ export default function ResourceCategoryRedirect() {
   }
 
   return (
-    <Loading block>{`Opening ${section.label}…`}</Loading>
+    <p className="page-subtitle">Opening {section.label}…</p>
   );
 }

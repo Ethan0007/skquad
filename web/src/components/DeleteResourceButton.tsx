@@ -8,7 +8,6 @@
 import { useState } from "react";
 import { apiDelete, ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { Loading } from "./Loading";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 export type DeleteUsage = { agent_id: string; agent_name: string; squad_id: string };
@@ -56,7 +55,7 @@ export function DeleteResourceButton({
               attempt(false);
             }}
       >
-        {busy && usage === null ? <Loading>Deleting…</Loading> : "Delete"}
+        Delete
       </button>
       {error ? (
         <span className="notice error" role="alert" style={{ marginLeft: 8 }}>

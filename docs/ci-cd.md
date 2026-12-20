@@ -117,7 +117,7 @@ Published images use the GHCR namespace `skquad-ai`:
 | Embedder | `ghcr.io/skquad-ai/skquad-embedder` (CUDA variant: same image, tags with a `-cuda` suffix) |
 | Terminal service | `ghcr.io/skquad-ai/skquad-terminal-service` |
 | Browser service | `ghcr.io/skquad-ai/skquad-browser-service` |
-| Egress proxy (`http-proxy`, built from `browser-proxy/`) | `ghcr.io/skquad-ai/skquad-browser-proxy` and `ghcr.io/skquad-ai/skquad-http-proxy`: the same build under both names (ADR-0029 D7); the chart pulls `skquad-browser-proxy` until clusters pin a tag published under both |
+| Egress proxy (`http-proxy`, built from `browser-proxy/`) | `ghcr.io/skquad-ai/skquad-http-proxy` (ADR-0029 D7). The old name `skquad-browser-proxy` is retired: its last tag is the last release built before the retirement merged; older builds live under `ghcr.io/rossbrigoli` |
 | Agent flavor `full` | `ghcr.io/skquad-ai/skquad-agent-full` |
 
 Tags:
@@ -129,8 +129,9 @@ Tags:
 - `latest` on the default branch.
 - `<semver>` and `<major>.<minor>` on `v*.*.*` tags.
 
-Docker Hub mirroring uses the namespace `brigss007` and expects GitHub Actions
-secrets:
+Docker Hub mirroring reads the namespace from the repository variable
+`DOCKERHUB_NAMESPACE` and is skipped when it is unset. GHCR publishes under
+the `skquad-ai` organisation. It also expects GitHub Actions secrets:
 
 - `DOCKERHUB_USERNAME`
 - `DOCKERHUB_TOKEN`

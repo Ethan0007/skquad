@@ -17,7 +17,6 @@
 // collapsed create form).
 
 import { useCallback, useState } from "react";
-import { Loading } from "./Loading";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { EmptyState } from "./EmptyState";
 import { useAuth } from "../lib/auth";
@@ -87,9 +86,7 @@ export function SquadAccessGrantsPanel({
       <AccessGrantCreateForm squadId={squadId} agents={agents} onCreated={list.refresh} />
       {list.error ? <div className="notice error">{list.error}</div> : null}
       {error ? <div className="notice error" role="alert">{error}</div> : null}
-      {list.loading && !grants.length ? (
-        <Loading>Loading access grants…</Loading>
-      ) : grants.length === 0 ? (
+      {grants.length === 0 && !list.loading ? (
         <EmptyState
           title="No access grants"
           hint="Grant a squad member or one of your agents direct access with the form above."
@@ -284,7 +281,7 @@ function AccessGrantCreateForm({
               disabled={busy}
               onClick={submit}
             >
-              {busy ? <Loading>Granting…</Loading> : "Create access grant"}
+              {busy ? "Granting…" : "Create access grant"}
             </button>
           </div>
         </div>

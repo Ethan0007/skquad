@@ -19,7 +19,6 @@ import {
   driftedRowCount,
   shortRev,
 } from "../lib/driftReports";
-import { Loading } from "./Loading";
 
 function DriftChip({ row }: { row: DriftReportRow }) {
   return row.in_sync ? (
@@ -50,7 +49,7 @@ export function DriftReportsPanel() {
           Drift reports unavailable: {error}
         </p>
       ) : null}
-      {loading && !data ? <p className="entity-meta"><Loading>Loading drift reports…</Loading></p> : null}
+      {loading && !data ? <p className="entity-meta">Loading drift reports…</p> : null}
       {!loading && !error && latest.length === 0 ? (
         <p className="entity-meta" data-testid="drift-empty-state">
           No drift reports yet — the drift checker has not reported for any resource.
@@ -106,7 +105,7 @@ export function DriftReportsPanel() {
       ) : null}
       <div style={{ marginTop: "var(--space-3, 12px)" }}>
         <button type="button" className="btn" onClick={refresh} disabled={loading}>
-          {loading && data ? <Loading>Refreshing…</Loading> : "Refresh"}
+          {loading ? "Refreshing…" : "Refresh"}
         </button>
       </div>
     </div>

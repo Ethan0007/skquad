@@ -19,6 +19,10 @@ export type DashboardAgent = {
   last_task?: AgentTaskBrief | null;
   // S-473: whether the agent's pod is up; absent means show nothing.
   runtime?: AgentRuntime | null;
+  // Approval requests waiting for an answer; absent means none.
+  pending_approvals?: number;
+  // Holds a leader capability in its squad; absent means not a leader.
+  leader?: boolean;
 };
 
 export type DashboardSquad = {
@@ -90,7 +94,6 @@ export function providerStateLabel(provider: DashboardProvider): string {
 
 export type DashboardTotals = {
   squads: number;
-  tasks: number;
   agents: number;
   agentsRunning: number;
   agentsIdle: number;
@@ -102,7 +105,6 @@ export type DashboardTotals = {
 export function dashboardTotals(payload: DashboardPayload | null): DashboardTotals {
   const totals: DashboardTotals = {
     squads: 0,
-    tasks: 0,
     agents: 0,
     agentsRunning: 0,
     agentsIdle: 0,
@@ -115,17 +117,23 @@ export function dashboardTotals(payload: DashboardPayload | null): DashboardTota
   }
   totals.squads = payload.squads?.length ?? 0;
   for (const squad of payload.squads ?? []) {
-    for (const count of Object.values(squad.task_counts ?? {})) totals.tasks += count;
     totals.totalCost += squad.cost?.cost ?? 0;
     if (squad.cost?.currency) {
       totals.currency = squad.cost.currency;
     }
     for (const agent of squad.agents ?? []) {
       totals.agents += 1;
-      const status = agentStatus({ id: agent.id, squad_id: agent.squad_id, name: agent.name, status: agent.status });
+      const status = agentStatus({
+        id: agent.id,
+        squad_id: agent.squad_id,
+        name: agent.name,
+        status: agent.status,
+        pending_approvals: agent.pending_approvals,
+      });
       if (status === "error") totals.agentsError += 1;
-      else if (status === "running") totals.agentsRunning += 1;
-      else if (status === "idle") totals.agentsIdle += 1;
+      // An agent waiting for approval is mid-work: count it as running.
+      else if (status === "running" || status === "waiting-approval") totals.agentsRunning += 1;
+      else totals.agentsIdle += 1;
     }
   }
   return totals;

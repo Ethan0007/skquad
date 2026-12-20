@@ -34,7 +34,6 @@ import Link from "next/link";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ConfirmationDecisionCard } from "../../components/ConfirmationDecisionCard";
 import { EmptyState } from "../../components/EmptyState";
-import { Loading } from "../../components/Loading";
 import { IconEnvelopeRead, IconEnvelopeUnread } from "../../components/icons";
 import { InboxAttachments } from "../../components/InboxAttachments";
 import { MarkdownMessage } from "../../components/MarkdownMessage";
@@ -97,7 +96,12 @@ function allVisibleInSelection(
 // complexity within limits (S-268 / S3776).
 function inboxEmptyState(loading: boolean, count: number) {
   if (loading && count === 0) {
-    return <Loading block hint="Agent and system messages addressed to you.">Loading your inbox…</Loading>;
+    return (
+      <EmptyState
+        title="Loading your inbox…"
+        hint="Agent and system messages addressed to you."
+      />
+    );
   }
   if (count === 0) {
     return (

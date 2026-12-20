@@ -32,7 +32,6 @@ import {
   type StandingGrant,
 } from "../lib/grantsWorkflow";
 import { useApi } from "../lib/useApi";
-import { Loading } from "./Loading";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { EmptyState } from "./EmptyState";
 import { GrantRequestModal, StandingGrantModal } from "./GrantForms";
@@ -154,7 +153,7 @@ function RequestDetail({ request }: { readonly request: GrantRequest }) {
             ))}
           </dl>
         ) : (
-          <p className="perm-detail-text">The resource&apos;s default scope.</p>
+          <p className="perm-detail-text">The resource's default scope.</p>
         )}
       </div>
       {request.denied_reason ? (
@@ -294,7 +293,6 @@ function RequestsSection({
           <h3 id="perm-requests-title">Access requests</h3>
           <p>Agents asking to use a resource. Expand one to see the checks and the scope it asks for.</p>
         </div>
-        {busy && <Loading>Saving decision…</Loading>}
         <Segmented
           label="Requests to show"
           value={view}
@@ -306,9 +304,7 @@ function RequestsSection({
           ]}
         />
       </div>
-      {loading && !shown.length ? (
-        <Loading>Loading access requests…</Loading>
-      ) : shown.length === 0 ? (
+      {shown.length === 0 && !loading ? (
         <EmptyState
           title={view === "waiting" ? "Nothing waiting for a decision" : "No requests here"}
           hint="Requests appear when an agent needs access that someone has to approve."
@@ -378,9 +374,7 @@ function GrantsSection({
           ]}
         />
       </div>
-      {loading && !shown.length ? (
-        <Loading>Loading standing grants…</Loading>
-      ) : shown.length === 0 ? (
+      {shown.length === 0 && !loading ? (
         <EmptyState
           title={view === "active" ? "No active standing grants" : "No standing grants here"}
           hint="Approving a confirmation with “Approve this and future” creates one."
@@ -532,7 +526,7 @@ export function PermissionsPanel({ isAdmin }: { readonly isAdmin: boolean }) {
         requests={requests}
         names={names}
         isAdmin={isAdmin}
-        loading={owner.loading || (isAdmin && admin.loading)}
+        loading={owner.loading}
         onChanged={refreshRequests}
         onError={setError}
       />

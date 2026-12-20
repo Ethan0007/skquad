@@ -14,7 +14,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EmptyState } from "../../components/EmptyState";
-import { Loading } from "../../components/Loading";
 import { DEFAULT_PAGE_SIZE, Pager, pageCount } from "../../components/Pager";
 import { apiDelete, apiGetWithTotal, apiPost, type AppNotification } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
@@ -47,7 +46,7 @@ function buildQuery(unreadOnly: boolean, limit: number, offset: number): string 
 
 function NoNotifications({ loading }: { readonly loading: boolean }) {
   if (loading) {
-    return <Loading block hint="Task failures, stuck tasks, agent alerts and budget events.">Loading your notifications…</Loading>;
+    return <EmptyState title="Loading your notifications…" hint="Task failures, stuck tasks, agent alerts and budget events." />;
   }
   return (
     <EmptyState

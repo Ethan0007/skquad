@@ -11,7 +11,7 @@ export function MetricTile({
   children,
 }: {
   readonly label: string;
-  readonly value: ReactNode;
+  readonly value: string | number;
   readonly sub?: ReactNode;
   readonly attention?: boolean;
   readonly action?: ReactNode;

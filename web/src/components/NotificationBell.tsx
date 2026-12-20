@@ -167,7 +167,6 @@ export function NotificationBell() {
                         className="notif-item-main notif-item-main-link"
                         href={href}
                         onClick={() => {
-                          setOpen(false);
                           if (isUnread(n.read_at)) markRead(n.id).catch(() => undefined);
                         }}
                       >

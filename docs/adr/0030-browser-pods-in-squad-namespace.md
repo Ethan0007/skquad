@@ -138,7 +138,7 @@ never selects a browser pod.
 ### D7. Migration
 
 - The operator setting `browserService.perAgent.namespace` takes `squad`
-  (new) or `browser` (today's behaviour, the default until PR 3).
+  (new) or `browser` (the old behaviour, the default until PR 4).
 - When it switches to `squad`, the operator creates each browser in the
   squad namespace and deletes the old one in `skquad-browser`; an agent's
   browser session is lost once, which is acceptable (sessions are
@@ -170,6 +170,15 @@ never selects a browser pod.
   trailing-dot host name, so a stale answer cannot send the pod's token to
   another host. The pod token is an HMAC over the agent id, independent of
   the namespace, so no key changes.
+- The control plane's agent policy snapshot carries the agent's squad
+  namespace (`squad_namespace`), which is the client and cache the gateway
+  already uses, so the per-call lookup adds no request.
+- The operator gets Services and pod reads in a squad namespace through a
+  RoleBinding it creates there to the chart's
+  `skquad-operator-squad-browser` ClusterRole, on which it holds only
+  `get` and `bind` by name. Its own ClusterRole stays without those
+  rights. The binding exists while browsers live in squad namespaces, and
+  in browser mode only while a browser is still left in that namespace.
 - Review (reviewer, 2026-12-15): approved with the invariant (D2), the
   pod count in the quota (D4), the two outside policies (D3) and the
   gateway's per-call namespace lookup (above), all folded in. Agent-full

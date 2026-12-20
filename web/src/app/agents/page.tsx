@@ -12,15 +12,9 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { AgentFormModal } from "../../components/AgentForm";
-import { useAgentModelAccess } from "../../components/AgentModelSetup";
 import { AgentTile } from "../../components/AgentTiles";
 import { EmptyState } from "../../components/EmptyState";
-import { Loading } from "../../components/Loading";
 import { IconSearch } from "../../components/icons";
-import { apiPost, type Agent } from "../../lib/api";
-import { agentDraftKey, readAgentDraft, writeAgentDraft, type AgentDraft } from "../../lib/agentDraft";
-import { parseAgentFlavors, type AgentFlavorsPayload } from "../../lib/agentFlavors";
-import { useAuth } from "../../lib/auth";
 import type { DashboardPayload } from "../../lib/dashboard";
 import {
   agentCardFigures,
@@ -30,6 +24,10 @@ import {
   type AgentBucketFilter,
 } from "../../lib/directory";
 import { formatMoneyCents } from "../../lib/format";
+import { apiPost, type Agent } from "../../lib/api";
+import type { AIModel } from "../../lib/aimodels";
+import { parseAgentFlavors, type AgentFlavorsPayload } from "../../lib/agentFlavors";
+import { useAuth } from "../../lib/auth";
 import { agentHref } from "../../lib/menu";
 import type { DashboardUsagePayload } from "../../lib/usage";
 import { useApi } from "../../lib/useApi";
@@ -50,15 +48,11 @@ export default function AgentsPage() {
   const [query, setQuery] = useState("");
   const [bucket, setBucket] = useState<AgentBucketFilter>("all");
   const [squadId, setSquadId] = useState("");
-  const { token, user } = useAuth();
-  // S-476: models and flavors load only while the creation dialog is open.
-  const [creatingIn, setCreatingIn] = useState<{
-    id: string;
-    name: string;
-    draftKey: string;
-    draft?: AgentDraft;
-  } | null>(null);
-  const access = useAgentModelAccess(!!creatingIn);
+  // S-476: "+ New agent" on each squad section opens the create dialog
+  // for that squad; its models and flavors load only while it is open.
+  const { token } = useAuth();
+  const [creatingIn, setCreatingIn] = useState<{ id: string; name: string } | null>(null);
+  const myModels = useApi<AIModel[]>(creatingIn ? "/models/me" : "");
   const flavors = useApi<AgentFlavorsPayload>(creatingIn ? "/agent-flavors" : "");
   // S-431: /agents?status=error (the dashboard's "Agents in error" tile)
   // opens with that status filter on.
@@ -87,7 +81,6 @@ export default function AgentsPage() {
         </h1>
       </div>
       {dashboard.error ? <div className="notice error">{dashboard.error}</div> : null}
-      {dashboard.loading && !dashboard.data ? <Loading block>Loading agents…</Loading> : null}
 
       {total > 0 ? (
         <div className="directory-toolbar">
@@ -165,31 +158,23 @@ export default function AgentsPage() {
               {(squad.agents?.length ?? 0) === 1 ? "agent" : "agents"}
             </span>
             {squad.owner_name ? <span className="directory-group-meta">Owner: {squad.owner_name}</span> : null}
-            {user && squad.owner_id === user.id && (
-              <button
-                type="button"
-                className="btn btn-sm directory-group-action"
-                aria-label={`New agent in ${squad.name}`}
-                onClick={() => {
-                  const draftKey = agentDraftKey(user.id, squad.id);
-                  setCreatingIn({ id: squad.id, name: squad.name, draftKey, draft: readAgentDraft(draftKey) });
-                }}
-              >
-                + New agent
-              </button>
-            )}
+            <button
+              type="button"
+              className="btn btn-sm directory-group-action"
+              aria-label={`New agent in ${squad.name}`}
+              onClick={() => setCreatingIn({ id: squad.id, name: squad.name })}
+            >
+              + New agent
+            </button>
           </div>
           <div className="agent-tile-grid">
             {agents.map((agent) => {
               const figures = agentCardFigures(agent.id, usage.data, agentSeries);
-              // Dashboard summaries omit binding IDs. A missing label can
-              // also mean the model registry was temporarily unavailable.
               return (
                 <AgentTile
                   key={agent.id}
                   agent={agent}
                   href={agentHref(squad.id, agent.id)}
-                  setupHint={agent.model?.trim() ? undefined : "Check setup"}
                   costLabel={usage.data ? formatMoneyCents(figures.cost, currency) : undefined}
                   costCaption={caption}
                   activity={usage.data ? figures.bars : undefined}
@@ -199,23 +184,22 @@ export default function AgentsPage() {
           </div>
         </section>
       ))}
-      {creatingIn && (
+
+      {creatingIn ? (
         <AgentFormModal
           title={`New agent in ${creatingIn.name}`}
           submitLabel="Create agent"
-          access={access}
-          draft={creatingIn.draft}
-          onSaveDraft={(draft) => writeAgentDraft(creatingIn.draftKey, draft)}
+          models={myModels.data ?? []}
+          modelsLoading={myModels.loading || (!myModels.data && !myModels.error)}
           flavors={parseAgentFlavors(flavors.data)}
           onClose={() => setCreatingIn(null)}
           onSubmit={async (values) => {
             await apiPost<Agent>(`/squads/${creatingIn.id}/agents`, token, values);
-            writeAgentDraft(creatingIn.draftKey);
             setCreatingIn(null);
             dashboard.refresh();
           }}
         />
-      )}
+      ) : null}
     </>
   );
 }

@@ -10,11 +10,8 @@ import { Modal, ModalForm } from "../../../../../components/Modal";
 import { AttachmentThumbs } from "../../../../../components/AttachmentThumbs";
 import { Collapsible } from "../../../../../components/Collapsible";
 import { EmptyState } from "../../../../../components/EmptyState";
-import { Loading } from "../../../../../components/Loading";
 import { StatusChip } from "../../../../../components/StatusChip";
 import { useApi } from "../../../../../lib/useApi";
-import { agentNeedsSetup, assigneeOption } from "../../../../../lib/agentLlm";
-import { agentHref } from "../../../../../lib/menu";
 import { useAuth } from "../../../../../lib/auth";
 import { apiDelete, apiGet, apiPatch, apiPost, apiUploadImage, type Agent, type AuditEntry, type Message, type Task, type TaskDependencies, type TaskDependencyRef, type TaskToolEvents } from "../../../../../lib/api";
 import { eventSummary, toolEventsBadge, worstExecution } from "../../../../../lib/toolEvents";
@@ -140,7 +137,7 @@ export default function TaskDetailPage() {
 
   if (!current) {
     return (
-      <Loading block hint="Fetching task, thread and history.">Loading task…</Loading>
+      <EmptyState title="Loading task…" hint="Fetching task, thread and history." />
     );
   }
 
@@ -187,19 +184,17 @@ export default function TaskDetailPage() {
             <Select
               value={current.assignee_agent_id ?? ""}
               placeholder="select agent…"
-              disabled={busy || (agents.loading && !agents.data)}
+              disabled={busy}
               onChange={(v) => void reassign(v)}
-              options={(agents.data || []).map(assigneeOption)}
+              options={(agents.data || []).map((agent) => ({ value: agent.id, label: agent.name }))}
             />
           </label>
-          {busy && <Loading>Updating task…</Loading>}
         </div>
       </section>
 
       <TaskThreadSection
         current={current}
         messages={messages}
-        loading={thread.loading && !thread.data}
         attachBusy={attachBusy}
         attachInputRef={attachInputRef}
         onAttach={(file) => void attachImage(file)}
@@ -211,17 +206,13 @@ export default function TaskDetailPage() {
       {/* S-235: status timeline is collapsible (expanded by default;
           session-persisted via the shared Collapsible pattern). */}
       <Collapsible id={`task-timeline-${taskId}`} initialOpen title="Status timeline">
-        {audit.loading && !audit.data ? (
-          <Loading>Loading status timeline…</Loading>
-        ) : (
-          <ActivityFeed
-            squadId={squadId}
-            entries={timeline}
-            nameFor={(entry) => timelineActorLabel(entry)}
-            emptyTitle="No recorded changes yet"
-            emptyHint="Status moves, assignments and messages on this task appear here."
-          />
-        )}
+        <ActivityFeed
+          squadId={squadId}
+          entries={timeline}
+          nameFor={(entry) => timelineActorLabel(entry)}
+          emptyTitle="No recorded changes yet"
+          emptyHint="Status moves, assignments and messages on this task appear here."
+        />
       </Collapsible>
 
       {editing ? (
@@ -328,10 +319,10 @@ function TaskHeader({
         </p>
         {assignee ? (
           <Link
-            href={agentHref(squadId, assignee.id)}
+            href={`/squads/${squadId}/agents/${assignee.id}`}
             className="btn btn-sm btn-primary"
           >
-            {agentNeedsSetup(assignee) ? `View setup for ${assignee.name}` : `Talk to ${assignee.name}`}
+            Talk to {assignee.name}
           </Link>
         ) : null}
       </div>
@@ -394,14 +385,12 @@ function TaskEditForm({
 function TaskThreadSection({
   current,
   messages,
-  loading,
   attachBusy,
   attachInputRef,
   onAttach,
 }: {
   readonly current: Task;
   readonly messages: Message[];
-  readonly loading: boolean;
   readonly attachBusy: boolean;
   readonly attachInputRef: React.RefObject<HTMLInputElement | null>;
   readonly onAttach: (file: File) => void;
@@ -412,7 +401,7 @@ function TaskThreadSection({
       initialOpen
       title={
         <span style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
-          Thread {!loading && <span className="chip chip-idle">{messages.length}</span>}
+          Thread <span className="chip chip-idle">{messages.length}</span>
         </span>
       }
     >
@@ -437,13 +426,11 @@ function TaskThreadSection({
             onClick={() => attachInputRef.current?.click()}
             title={attachBusy ? "Uploading…" : "Attach an image (png/jpg/gif/webp, ≤5 MB)"}
           >
-            {attachBusy ? <Loading>Uploading…</Loading> : "📎 Attach image"}
+            {attachBusy ? "Uploading…" : "📎 Attach image"}
           </button>
         </div>
       ) : null}
-      {loading ? (
-        <Loading>Loading task messages…</Loading>
-      ) : messages.length === 0 ? (
+      {messages.length === 0 ? (
         <EmptyState
           title={current.assignee_agent_id ? "No task messages yet" : "Assign an agent to start a thread"}
           hint="Messages here are scoped to this task and delivered to the assigned agent."
@@ -509,7 +496,6 @@ function DependenciesSection({
     const timer = setTimeout(async () => {
       if (q.length < 2) {
         setResults([]);
-        setSearching(false);
         return;
       }
       setSearching(true);
@@ -578,9 +564,7 @@ function DependenciesSection({
       </h2>
       {error ? <div className="notice error">{error}</div> : null}
 
-      {deps.loading && !deps.data ? (
-        <Loading>Loading dependencies…</Loading>
-      ) : dependsOn.length === 0 ? (
+      {dependsOn.length === 0 ? (
         <p className="muted" style={{ margin: "0 0 var(--space-2)" }}>
           This task does not depend on anything yet.
         </p>
@@ -602,12 +586,7 @@ function DependenciesSection({
           disabled={busy}
           onChange={(e) => setQuery(e.target.value)}
         />
-        {busy && <Loading>Updating dependencies…</Loading>}
-        {searching ? (
-          <div className="muted" style={{ marginTop: "var(--space-1)" }}>
-            <Loading>Searching…</Loading>
-          </div>
-        ) : null}
+        {searching ? <div className="muted" style={{ marginTop: "var(--space-1)" }}>Searching…</div> : null}
         {!searching && results.length > 0 ? (
           <div className="entity-list" style={{ marginTop: "var(--space-1)" }}>
             {results.map((t) => (

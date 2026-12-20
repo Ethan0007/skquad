@@ -6,7 +6,6 @@ import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, typ
 import { ActivityFeed } from "../../../../../components/ActivityFeed";
 import { ConfirmDialog } from "../../../../../components/ConfirmDialog";
 import { EmptyState } from "../../../../../components/EmptyState";
-import { Loading, LoadingMark } from "../../../../../components/Loading";
 import { MarkdownMessage } from "../../../../../components/MarkdownMessage";
 import { LiveReply } from "../../../../../components/LiveReply";
 import { EffectivePromptPanel } from "../../../../../components/EffectivePromptPanel";
@@ -14,6 +13,7 @@ import { PromptRevisionsPanel } from "../../../../../components/PromptRevisionsP
 import { PromptTierEditor } from "../../../../../components/PromptTierEditor";
 import { Modal, ModalForm } from "../../../../../components/Modal";
 import { StatusChip } from "../../../../../components/StatusChip";
+import { LeaderBadge } from "../../../../../components/LeaderBadge";
 import { RuntimePresence } from "../../../../../components/RuntimePresence";
 import { activityRows, parseAuditPage } from "../../../../../lib/auditView";
 import {
@@ -95,14 +95,14 @@ import { SubagentThreadPanel } from "../../../../../components/SubagentThreadPan
 import { ChatApprovalCard } from "../../../../../components/ChatApprovalCard";
 import { useAgentConfirmations } from "../../../../../lib/useAgentConfirmations";
 import { AgentInboxPanel } from "../../../../../components/AgentInboxPanel";
-import { AgentSetupNotice } from "../../../../../components/AgentSetupNotice";
 import { AgentScheduledJobsPanel } from "../../../../../components/AgentScheduledJobsPanel";
 import { AgentMemoryPanel } from "../../../../../components/AgentMemoryPanel";
 import { WorkspaceExplorer } from "../../../../../components/WorkspaceExplorer";
 import { AttachmentThumbs } from "../../../../../components/AttachmentThumbs";
 import { MAX_MESSAGE_ATTACHMENTS, extractPastedImages, messageAttachments, validateImageFile, type UploadRef } from "../../../../../lib/uploads";
 import { apiUploadImage } from "../../../../../lib/api";
-import { agentStatus } from "../../../../../lib/status";
+import { agentStatus, agentWhileStreaming } from "../../../../../lib/status";
+import { useAgentReadOnReply } from "../../../../../lib/useAgentReadOnReply";
 import { resolveThinkingLevel, thinkingLevelLabel } from "../../../../../lib/thinking";
 import {
   agentFlavorOf,
@@ -122,7 +122,6 @@ import {
 } from "../../../../../lib/slashCommands";
 import type { AIModel } from "../../../../../lib/aimodels";
 import {
-  agentNeedsSetup,
   bindingWarnings,
   buildBindingPayload,
   fallbackChoices,
@@ -256,9 +255,7 @@ function TaskSubagentThreadPanel({
       title={ref ? `${ref} · ${task.title}` : task.title}
       state={state}
       task={orText(task.description, task.title)}
-      emptyText={
-        snap.loading && !snap.data ? <Loading>Loading task thread…</Loading> : "No sub-agent activity captured for this task yet."
-      }
+      emptyText="No sub-agent activity captured for this task yet."
     />
   );
 }
@@ -347,13 +344,21 @@ function useRegistryNames(
   token: string,
   types: string[],
 ): RegistryNames {
-  const [resolved, setResolved] = useState<(RegistryNames & { key: string }) | null>(null);
+  const [names, setNames] = useState<Map<string, string>>(new Map());
+  const [browsers, setBrowsers] = useState<Set<string>>(new Set());
+  const [done, setDone] = useState(false);
   const key = types.join(",");
   useEffect(() => {
     // Empty token is valid in OIDC mode (cookie auth) — same contract
     // as useApi; gating on token here broke name resolution for SSO users.
-    if (key === "") return;
+    if (key === "") {
+      setNames(new Map());
+      setBrowsers(new Set());
+      setDone(true);
+      return;
+    }
     let alive = true;
+    setDone(false);
     void Promise.all(
       key.split(",").map(async (t) => {
         const path = REGISTRY_PATHS[t];
@@ -374,27 +379,27 @@ function useRegistryNames(
           map.set(k, n);
           if (isBrowser) browserKeys.add(k);
         }
-      setResolved({ key, names: map, browsers: browserKeys, done: true });
+      setNames(map);
+      setBrowsers(browserKeys);
+      setDone(true);
     });
     return () => {
       alive = false;
     };
   }, [token, key]);
-  return resolved?.key === key ? resolved : { names: new Map(), browsers: new Set(), done: key === "" };
+  return { names, browsers, done };
 }
 
 // A grant row's Edit and Revoke (none for a read-only viewer).
 function GrantRowActions({
   grant,
   revoking,
-  revokingId,
   builtinGrantsSupported,
   onEdit,
   onRevoke,
 }: Readonly<{
   grant: AgentPermission;
   revoking: boolean;
-  revokingId: string;
   builtinGrantsSupported: boolean;
   onEdit: (grant: AgentPermission) => void;
   onRevoke: (grant: AgentPermission) => void;
@@ -421,7 +426,7 @@ function GrantRowActions({
           // list, which may be stale.
           onClick={() => onRevoke(grant)}
         >
-          {revokingId && revokingId === grant.id ? <Loading>Revoking…</Loading> : "Revoke"}
+          Revoke
         </button>
       )}
     </>
@@ -583,7 +588,6 @@ function GrantedResourcesSection({
                       <GrantRowActions
                         grant={grant}
                         revoking={revoking}
-                        revokingId={revokingId}
                         builtinGrantsSupported={builtinGrantsSupported}
                         onEdit={onEdit}
                         onRevoke={(g) => void revoke(g)}
@@ -602,15 +606,11 @@ function GrantedResourcesSection({
 
 function RuntimeIdentitySection({
   hasIdentity,
-  hasModel,
-  isOwner,
   busy,
   error,
   onAction,
 }: Readonly<{
   hasIdentity: boolean;
-  hasModel: boolean;
-  isOwner: boolean;
   busy: boolean;
   error: string;
   onAction: () => Promise<void>;
@@ -619,21 +619,21 @@ function RuntimeIdentitySection({
     <section style={{ marginTop: "var(--space-5)" }}>
       <div className="section-head">
         <h2>Runtime identity</h2>
-        {isOwner && (hasIdentity ? (
+        {hasIdentity ? (
           <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onAction().catch(() => undefined)}>
-            {busy ? <Loading>Rotating…</Loading> : "Rotate identity"}
+            Rotate identity
           </button>
         ) : (
-          <button type="button" className="btn btn-sm btn-primary" disabled={busy || !hasModel} onClick={() => onAction().catch(() => undefined)}>
-            {busy ? <Loading>Provisioning…</Loading> : "Provision identity now"}
+          <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => onAction().catch(() => undefined)}>
+            Provision identity now
           </button>
-        ))}
+        )}
       </div>
       {error ? <div className="notice error">{error}</div> : null}
       <p style={{ color: "var(--ink-muted)", fontSize: "var(--text-sm)", margin: 0 }}>
         {hasIdentity
-          ? "Identity provisioned — credentials live in the squad namespace as projected secrets. Rotating invalidates the previous credential."
-          : "The squad owner can finish setup once a primary model is connected. This gives the agent the credentials it needs to run."}
+          ? "Identity provisioned — the platform keeps the credentials for this squad. Rotating invalidates the previous credential."
+          : "This agent predates auto-provisioning (S-170): new agents get their identity automatically at creation. This one needs a one-time provision — make sure a primary model is bound above, then use the button."}
       </p>
     </section>
   );
@@ -694,6 +694,7 @@ function AgentHeader({
       <div className="agent-header-id">
         <div className="agent-header-title">
           <h1>{agent?.name ?? "Agent"}</h1>
+          {agent?.leader ? <LeaderBadge /> : null}
           {agent ? <StatusChip status={agentStatus(agent)} /> : null}
           <RuntimePresence agent={agent} />
         </div>
@@ -762,8 +763,8 @@ async function runResetChat(
 async function runRestartAgent(agentId: string, token: string, setNote: (note: string) => void) {
   setNote("");
   try {
-    const res = await apiPost<{ pods: number }>(`/agents/${agentId}/restart`, token, {});
-    setNote(`Restarting agent (${res?.pods ?? 0} pod(s) evicted)`);
+    await apiPost(`/agents/${agentId}/restart`, token, {});
+    setNote("Restarting agent…");
   } catch (err) {
     setNote(errMsg(err, "restart failed"));
   }
@@ -795,7 +796,6 @@ async function runIdentityAction(
 // identical to the former inline block.
 function AgentChatSection(props: {
   readonly agent?: Agent;
-  readonly onOpenSettings: () => void;
   readonly agentId: string;
   readonly squadId: string;
   readonly token: string;
@@ -840,23 +840,12 @@ function AgentChatSection(props: {
       })),
     [approvals.confirmations, approvals.refresh, agentName, token],
   );
-  if (agent && agentNeedsSetup(agent) && !messages.length && !live.length && !stalled.length && !timed.length) {
-    return (
-      <section className="chat-empty" aria-label={`Chat with ${agentName}`}>
-        <div className="chat-avatar agent">{initials(agentName)}</div>
-        <div className="chat-empty-title">{agentName} is saved</div>
-        <p className="chat-empty-hint">You can review the role and instructions before connecting AI.</p>
-        <button type="button" className="btn" onClick={props.onOpenSettings}>Review settings</button>
-      </section>
-    );
-  }
   return (
     <section className="agent-chat-section" aria-label={`Chat with ${agentDisplayName}`}>
       {/* S-398: the header names the agent, so the old "Talk to" heading is gone. */}
       {chatNote ? <p className="field-hint agent-chat-note">{chatNote}</p> : null}
       <ChatThread
         messages={messages}
-        readOnly={!agent || agentNeedsSetup(agent)}
         liveTurns={liveTurns}
         agentName={agentName}
         onSent={onSent}
@@ -956,7 +945,7 @@ function AgentProfileOverlays(props: {
       {props.confirmRestart ? (
         <ConfirmDialog
           title="Restart the agent?"
-          body="Its pod is evicted and a fresh one starts. Use this if the agent seems stuck."
+          body="It stops and a fresh copy starts. Use this if the agent seems stuck."
           confirmLabel="Restart agent"
           onConfirm={props.onConfirmRestart}
           onClose={props.onCloseRestart}
@@ -1008,12 +997,12 @@ export default function AgentProfilePage() {
     `/agents/${agentId}/chat`,
     chatStream.healthy ? CHAT_POLL_STREAMING_MS : CHAT_POLL_FALLBACK_MS,
   );
-  const loadingChat = chat.loading && !chat.data;
   const refreshChat = chat.refresh;
   useEffect(() => {
     // A reply was stored (or the turn ended): read the chat now.
     if (chatStream.replyTick > 0) refreshChat();
   }, [chatStream.replyTick, refreshChat]);
+  const replyStreaming = useAgentReadOnReply(chatStream.turns, chatStream.replyTick, agents.refresh);
   // S-301: the task whose subagent thread is open in the chat's side
   // panel (Details button on the task card).
   const [taskThread, setTaskThread] = useState<Task | null>(null);
@@ -1089,12 +1078,17 @@ export default function AgentProfilePage() {
     () => agentModelInfo([...(myModels.data ?? []), ...(boundModel.data ? [boundModel.data] : [])], agent),
     [agent, myModels.data, boundModel.data],
   );
-  const squad = squads.data?.find((sq) => sq.id === squadId);
-  const isOwner = !!user && squad?.owner_id === user.id;
-  // S-455: workspace, memory and grants keep the token-mode and missing-owner
-  // fallback. AI setup and identity changes require a confirmed owner.
+  const squad = (squads.data ?? []).find((sq) => sq.id === squadId);
+  const squadName = squad?.name;
+  // S-455: workspace files and memory import are squad-owner only (a
+  // platform admin who does not own the squad gets 403). Such a viewer
+  // sees a plain notice instead of buttons that would fail. Unknown
+  // owner (no signed-in user in token mode, or a squad without an
+  // owner_id) counts as owning, so the owner never loses the controls.
+  // Until the squad list is in, neither the controls nor the notice
+  // show, so a non-owner never sees write buttons even for a moment.
   const ownerKnown = !user || squads.data !== null || !!squads.error;
-  const ownsSquad = !user || (ownerKnown && (!squad?.owner_id || isOwner));
+  const ownsSquad = !user || (ownerKnown && (!squad?.owner_id || squad.owner_id === user.id));
 
   // S3776: resetChat/restartAgent/identityAction now live at module scope
   // (runResetChat/runRestartAgent/runIdentityAction above).
@@ -1108,40 +1102,26 @@ export default function AgentProfilePage() {
   return (
     <>
       <AgentHeader
-        agent={agent}
+        agent={agentWhileStreaming(agent, replyStreaming)}
         squadId={squadId}
-        squadName={squad?.name}
+        squadName={squadName}
         restartNote={restartNote}
         live={live}
         stalled={stalled}
       />
 
-      {agent && (
-        <AgentSetupNotice
-          agent={agent}
-          isOwner={isOwner}
-          onChanged={() => {
-            agents.refresh();
-            myModels.refresh();
-          }}
-        />
-      )}
       <AgentSectionTabs tab={tab} onSelect={setTab} />
 
       {tab === "scheduled" ? <AgentScheduledJobsPanel agentId={agentId} /> : null}
       {tab === "memory" ? <AgentMemoryPanel agentId={agentId} canAdd={ownsSquad} /> : null}
 
-      {tab === "workspace" && !ownerKnown && <Loading block>Loading workspace…</Loading>}
       {tab === "workspace" && ownerKnown ? (
         <WorkspaceExplorer agentId={agentId} token={token} ownerOnly={!ownsSquad} />
       ) : null}
 
-      {!agent && (tab === "chat" || tab === "config") && <Loading block>Loading agent…</Loading>}
-      {tab === "chat" && agent && loadingChat && <Loading block>Loading chat…</Loading>}
-      {tab === "chat" && agent && !loadingChat ? (
+      {tab === "chat" ? (
         <AgentChatSection
           agent={agent}
-          onOpenSettings={() => setTab("config")}
           agentId={agentId}
           squadId={squadId}
           token={token}
@@ -1155,7 +1135,11 @@ export default function AgentProfilePage() {
           thinkingLevels={modelInfo.thinkingLevels}
           thinkingBusy={thinkingBusy}
           onThinkingLevelChange={saveThinkingLevel}
-          onSent={() => chat.refresh()}
+          onSent={() => {
+            // A sent message wakes the agent: show it in the header now.
+            chat.refresh();
+            agents.refresh();
+          }}
           taskThread={taskThread}
           taskIndex={taskIndex}
           live={live}
@@ -1179,8 +1163,6 @@ export default function AgentProfilePage() {
         <AgentConfigPane
           key={agentId}
           agent={agent}
-          ownsSquad={ownsSquad}
-          canManageIdentity={isOwner}
           token={token}
           squadId={squadId}
           boundModelLabel={modelInfo.label}
@@ -1211,6 +1193,7 @@ export default function AgentProfilePage() {
             agents.refresh();
             perms.refresh();
           }}
+          ownsSquad={ownsSquad}
         />
       ) : null}
 
@@ -1354,15 +1337,17 @@ function agentConfigChanges(saved: AgentConfigValues, v: AgentConfigValues): str
 // self-approve override, the turn budget, the thinking level) stay out of
 // it otherwise, so "inherit" never clobbers a value the form did not touch.
 function agentConfigPatch(saved: AgentConfigValues, v: AgentConfigValues): Record<string, unknown> {
-  // Pending agents can save instructions without touching either model slot.
-  const binding = v.primary ? buildBindingPayload(v.primary, v.fallback) : {};
+  // buildBindingPayload throws on an empty/colliding primary — the caller
+  // surfaces it like any other save error.
+  const binding = buildBindingPayload(v.primary, v.fallback);
   const body: Record<string, unknown> = {
     role: v.role,
     system_prompt: v.prompt,
     idle_timeout_sec: v.idleTimeout.trim() === "" ? 0 : Number(v.idleTimeout),
     storage_enabled: v.storageEnabled,
     storage_size: v.storageEnabled ? v.storageSize.trim() : "",
-    ...binding,
+    ai_model_id: binding.ai_model_id,
+    fallback_ai_model_id: binding.fallback_ai_model_id,
     // S-294: always send the flavor name — sending the current value is a
     // no-op server-side, and a change re-resolves the image.
     flavor: v.flavor,
@@ -1409,7 +1394,6 @@ function resourcesSummary(grants: readonly AgentPermission[], names: ReadonlyMap
 function QueueSummary({ agentId }: { readonly agentId: string }) {
   const snapshot = useApi<AgentInboxSnapshot>(`/agents/${agentId}/inbox?limit=50`, 15000);
   const data = snapshot.data;
-  if (snapshot.loading && !data) return <Loading compact label="Loading message queue…" />;
   if (!data) return null;
   const parts = [`${data.pending_count + data.retrying_count} queued`];
   parts.push(`${data.dead_count} dead ${data.dead_count === 1 ? "letter" : "letters"}`);
@@ -1434,7 +1418,7 @@ function GeneralSettings({
           <label className="field">
             <span>Name</span>
             <input value={agentName} disabled />
-            <span className="field-hint">Fixed: the agent&rsquo;s pod name comes from it.</span>
+            <span className="field-hint">Fixed: the platform names the running agent after it.</span>
           </label>
           <label className="field">
             <span>Role</span>
@@ -1453,7 +1437,7 @@ function GeneralSettings({
               onChange={(v) => update({ flavor: v })}
               options={(flavors.length ? flavors : [{ name: values.flavor }]).map((f) => ({ value: f.name, label: flavorLabel(f) }))}
             />
-            <span className="field-hint">Saving a change rebuilds the agent pod.</span>
+            <span className="field-hint">Saving a change restarts the agent.</span>
           </label>
           <div className="field">
             <label htmlFor="agent-idle-timeout" className="field-label">Idle timeout</label>
@@ -1626,7 +1610,6 @@ function BrowserSettingRow({
 
 function AgentConfigPane({
   agent,
-  canManageIdentity,
   token,
   squadId,
   boundModelLabel,
@@ -1648,7 +1631,6 @@ function AgentConfigPane({
   ownsSquad = true,
 }: {
   readonly agent: Agent;
-  readonly canManageIdentity: boolean;
   readonly token: string;
   readonly squadId: string;
   readonly boundModelLabel: string;
@@ -1721,18 +1703,25 @@ function AgentConfigPane({
     grants.some((g) => registry.browsers.has(`${g.resource_type}:${g.resource_id}`)) ||
     (!!agent.browser && agent.browser.state !== "none");
 
-  // A model can be connected from the notice while Settings is open.
-  // Keep local edits and take untouched fields from the latest saved agent.
-  const [edits, setEdits] = useState<Partial<AgentConfigValues>>({});
-  const values = { ...saved, ...edits };
+  const [values, setValues] = useState<AgentConfigValues>(saved);
   const [promptBlocked, setPromptBlocked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [savedNote, setSavedNote] = useState("");
   const update: UpdateConfig = (patch) => {
-    setEdits((v) => ({ ...v, ...patch }));
+    setValues((v) => ({ ...v, ...patch }));
     setSavedNote("");
   };
+  // Once the re-read agent has the saved change, it is the baseline again.
+  // Untouched since the save: take its values too, so anything the server
+  // normalised shows as stored.
+  useEffect(() => {
+    if (!caughtUp || !justSaved) return;
+    setValues((v) => (agentConfigChanges(justSaved.values, v).length === 0 ? fromAgent : v));
+    setJustSaved(null);
+    // fromAgent is derived from agent each render; caughtUp flips once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [caughtUp, justSaved]);
 
   const changes = agentConfigChanges(saved, values);
   const storageInvalid = values.storageEnabled && !isValidStorageSize(values.storageSize);
@@ -1748,7 +1737,6 @@ function AgentConfigPane({
     try {
       const updated = await apiPatch<Agent | null>(`/agents/${agent.id}`, token, agentConfigPatch(saved, values));
       setJustSaved({ values, updatedAt: updated?.updated_at ?? "" });
-      setEdits((latest) => latest === edits ? {} : latest);
       const rebuildNote = flavorRebuildNote(agent.flavor ?? "", values.flavor);
       setSavedNote(rebuildNote ? `Changes saved. ${rebuildNote}` : "Changes saved.");
       onSaved();
@@ -1760,12 +1748,11 @@ function AgentConfigPane({
   }
 
   function discard() {
-    setEdits({});
+    setValues(saved);
     setError("");
     setSavedNote("");
   }
 
-  const missingPrimary = values.primary === "" && Boolean(saved.primary || values.fallback);
   const saveDisabled =
     changes.length === 0 ||
     busy ||
@@ -1773,13 +1760,13 @@ function AgentConfigPane({
     storageInvalid ||
     turnBudgetInvalid ||
     chatBudgetInvalid ||
-    missingPrimary;
+    values.primary === "";
   const saveBlockers = [
     promptBlocked ? "Fix the prompt errors before saving." : "",
     storageInvalid ? "Storage size is invalid." : "",
     turnBudgetInvalid ? "Turn budget must be between 1 and 512." : "",
     chatBudgetInvalid ? "Chat tool budget must be between 2 and 128." : "",
-    missingPrimary ? "A primary model is required." : "",
+    values.primary === "" ? "A primary model is required." : "",
   ].filter(Boolean);
 
   // S-398 (UI v3): Settings as framed sections with a section index on the
@@ -1798,7 +1785,6 @@ function AgentConfigPane({
             <div className="settings-card">
               <LlmBindingFields
                 primary={values.primary}
-                primaryRequired={Boolean(saved.primary)}
                 currentLabel={boundModelLabel}
                 fallback={values.fallback}
                 onPrimaryChange={(id) => {
@@ -1892,8 +1878,6 @@ function AgentConfigPane({
               >
                 <RuntimeIdentitySection
                   hasIdentity={!!agent.identity_id}
-                  hasModel={!!agent.ai_model_id}
-                  isOwner={canManageIdentity}
                   busy={identityBusy}
                   error={identityError}
                   onAction={onIdentityAction}
@@ -1980,8 +1964,11 @@ function headName(fromUser: boolean, isMe: boolean, senderName: string, agentNam
 }
 
 // "delivered" is the normal end state of a reply: only other states show.
+// An agent reply is saved "pending" and marked "delivered" by the agent a
+// moment later; both are plumbing, so only the rarer states (expired, dead,
+// held) are worth a label.
 function replyStatusText(status: string | undefined): string {
-  return status && status !== "delivered" ? status : "";
+  return status && status !== "delivered" && status !== "pending" ? status : "";
 }
 
 function ChatMessageHead({
@@ -2172,9 +2159,14 @@ function ChatThreadTail({
         <LiveReply key={view.turn} view={view} agentName={agentName} />
       ))}
       {working ? (
-        <div className="chat-row theirs chat-typing-row" data-testid="chat-working">
+        <div className="chat-row theirs chat-typing-row" aria-live="polite" data-testid="chat-working">
           <div className="chat-bubble chat-typing-bubble">
-            <span className="chat-typing-label"><Loading>{verb}…</Loading></span>
+            <span className="chat-typing-dots" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </span>
+            <span className="chat-typing-label">{verb}…</span>
           </div>
         </div>
       ) : null}
@@ -2187,7 +2179,7 @@ function ComposerWorking({ working, verb }: { readonly working: boolean; readonl
   if (!working) return null;
   return (
     <output className="composer-working" data-testid="composer-working">
-      <LoadingMark />
+      <span className="composer-working-spinner" aria-hidden="true" />
       {verb}…
     </output>
   );
@@ -2239,7 +2231,7 @@ function ChatQueueList({
   queued: readonly Message[];
   agentName: string;
   removingId: string | null;
-  onRemove?: (id: string) => void;
+  onRemove: (id: string) => void;
 }>) {
   if (queued.length === 0) return null;
   return (
@@ -2254,17 +2246,15 @@ function ChatQueueList({
             <span className="chat-queue-text" title={m.payload?.message ?? ""}>
               {orText(m.payload?.message, "(image)")}
             </span>
-            {onRemove && (
-              <button
-                type="button"
-                className="btn btn-sm"
-                disabled={removingId === m.id}
-                onClick={() => onRemove(m.id)}
-                aria-label="Remove this queued message"
-              >
-                {removingId === m.id ? <Loading>Removing…</Loading> : "Remove"}
-              </button>
-            )}
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={removingId === m.id}
+              onClick={() => onRemove(m.id)}
+              aria-label="Remove this queued message"
+            >
+              Remove
+            </button>
           </li>
         ))}
       </ol>
@@ -2281,7 +2271,6 @@ function useLiveReplies(liveTurns: LiveTurns, sorted: readonly Message[], stoppe
 
 function ChatThread({
   messages,
-  readOnly,
   liveTurns = {},
   agentName,
   onSent,
@@ -2307,7 +2296,6 @@ function ChatThread({
   onSlashWake,
 }: {
   readonly messages: Message[];
-  readonly readOnly: boolean;
   readonly liveTurns?: LiveTurns;
   readonly agentName: string;
   readonly onSent: () => void;
@@ -2563,7 +2551,7 @@ function ChatThread({
     >
     <div className="chat">
       <div className="chat-scroll" ref={scrollRef} onScroll={trackStickToBottom}>
-        {!readOnly && sorted.length === 0 && !timedCount && !liveViews.length ? (
+        {sorted.length === 0 ? (
           <div className="chat-empty">
             <div className="chat-avatar agent">{initials(agentName)}</div>
             <div className="chat-empty-title">{agentName} is listening</div>
@@ -2589,9 +2577,10 @@ function ChatThread({
         queued={queued}
         agentName={agentName}
         removingId={removingId}
-        onRemove={readOnly ? undefined : removeQueued}
+        onRemove={(id) => {
+          void removeQueued(id);
+        }}
       />
-      {!readOnly && <>
       <form
         className="chat-composer composer-box"
         onSubmit={(e) => {
@@ -2724,11 +2713,9 @@ function ChatThread({
             aria-label="Attach image"
             title={uploadBusy ? "Uploading…" : "Attach image (or paste)"}
           >
-            {uploadBusy ? <Loading compact label="Uploading…" /> : (
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="M10.5 4.5L5 10a2.1 2.1 0 003 3l5.6-5.6a3.6 3.6 0 10-5.1-5.1L2.8 8a5.1 5.1 0 007.2 7.2l4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            )}
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M10.5 4.5L5 10a2.1 2.1 0 003 3l5.6-5.6a3.6 3.6 0 10-5.1-5.1L2.8 8a5.1 5.1 0 007.2 7.2l4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
           </button>
           <span className="composer-model" title="The model this agent uses. Change it in Settings.">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
@@ -2761,11 +2748,9 @@ function ChatThread({
               aria-label="Stop agent turn"
               title="Stop — cancel this turn"
             >
-              {cancelBusy ? <Loading compact label="Stopping…" /> : (
-                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <rect x="3" y="3" width="10" height="10" rx="1.5" fill="currentColor" />
-                </svg>
-              )}
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <rect x="3" y="3" width="10" height="10" rx="1.5" fill="currentColor" />
+              </svg>
               Stop
             </button>
           ) : null}
@@ -2777,16 +2762,13 @@ function ChatThread({
             title={generating ? "Send — it waits until the current reply is done" : "Send"}
           >
             Send
-            {busy ? <Loading compact label="Sending…" /> : (
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <path d="M5 12h14M13 6l6 6-6 6" />
-              </svg>
-            )}
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M5 12h14M13 6l6 6-6 6" />
+            </svg>
           </button>
         </div>
       </form>
       <div className="chat-hint">Enter to send · Shift+Enter for a new line</div>
-      </>}
     </div>
     {sideOpen ? (
       <SplitHandle
@@ -2913,8 +2895,8 @@ function ChatThread({
   }
 }
 
-// WP7 (S-112) — LLM model binding fields (ADR-0010 D4): once bound,
-// the primary must stay set. Options come from the caller's granted+
+// WP7 (S-112) — LLM model binding fields (ADR-0010 D4): primary is
+// required, fallback optional. Options come from the caller's granted+
 // active models (/models/me); the selected primary is excluded from the
 // fallback list. Warnings are soft — never blocking.
 //
@@ -2923,7 +2905,6 @@ function ChatThread({
 // only (the old "Save binding" button folded into "Save configuration").
 function LlmBindingFields({
   primary,
-  primaryRequired,
   currentLabel,
   fallback,
   onPrimaryChange,
@@ -2931,7 +2912,6 @@ function LlmBindingFields({
   aside,
 }: {
   readonly primary: string;
-  readonly primaryRequired: boolean;
   /** Display name of the agent's bound model, used when it is not in /models/me. */
   readonly currentLabel: string;
   readonly fallback: string;
@@ -2950,8 +2930,6 @@ function LlmBindingFields({
   const warnings = bindingWarnings(primaryModel, fallbackModel);
   const noModels = !myModels.loading && models.length === 0;
 
-  if (myModels.loading && !myModels.data) return <Loading>Loading models…</Loading>;
-
   return (
     <>
       {myModels.error || noModels ? (
@@ -2968,7 +2946,7 @@ function LlmBindingFields({
       <div className="settings-grid cols-2">
         <div className="field">
           <label htmlFor="agent-primary-model" className="field-label">
-            Primary model {primaryRequired ? "(required)" : "(optional)"}
+            Primary model (required)
           </label>
           <Select
             id="agent-primary-model"
@@ -2983,9 +2961,7 @@ function LlmBindingFields({
           <span className="field-hint">
             {primaryOpts.staleCurrent
               ? "This model is not granted to you or is inactive. Keep it, or pick another model to rebind."
-              : primaryRequired
-                ? "Saving a change re-provisions the agent’s gateway key."
-                : "You can save your settings now and connect AI later."}
+              : "Saving a change re-provisions the agent’s gateway key."}
           </span>
         </div>
         {aside}
@@ -2998,7 +2974,6 @@ function LlmBindingFields({
           <Select
             id="agent-fallback-model"
             value={fallback}
-            disabled={!primary}
             onChange={onFallbackChange}
             options={[{ value: "", label: "— none —" }, ...fallbackOpts.map((m) => ({ value: m.id, label: modelLabel(m) }))]}
           />
@@ -3250,7 +3225,7 @@ function GrantNotices({
       {isBrowser ? (
         <div className="notice">
           Web Browser: the agent gets the browser tool within this resource&apos;s ceiling. Where the platform runs
-          per-agent browsers, granting starts a dedicated browser pod for this agent.
+          per-agent browsers, granting starts a dedicated browser for this agent.
         </div>
       ) : null}
       {plainMcp ? <McpGrantNotice resource={plainMcp} /> : null}
@@ -3462,7 +3437,6 @@ function GrantModal({
             onChange={setResourceId}
             options={[{ value: "", label: "— choose one —" }, ...offered.map((c) => ({ value: c.resource.id, label: c.label }))]}
           />
-          {resourcesLoading && !candidates.length && <Loading>Loading resources…</Loading>}
           <GrantResourceHints
             category={selectedType}
             error={resourcesError}

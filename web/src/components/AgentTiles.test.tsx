@@ -95,20 +95,6 @@ function tileClassFor(markup: string, agentId: string): string {
     expect(cls).toBe("agent-tile");
   });
 
-  it("keeps the runtime status alongside setup guidance on incomplete squad agents", () => {
-    const tile = renderToStaticMarkup(createElement(AgentTilesGrid, { agents: [agents[1]] }));
-    expect(tile).toContain('aria-label="Breaker, error"');
-    expect(tile).toContain('class="chip chip-error"');
-    expect(tile).toContain("Setup needed");
-  });
-
-  it("accepts a complete model binding even when the model label is unavailable", () => {
-    const agent = { ...agents[2], ai_model_id: "model-1", identity_id: "identity-1" };
-    const tile = renderToStaticMarkup(createElement(AgentTilesGrid, { agents: [agent] }));
-    expect(tile).not.toContain("Setup needed");
-    expect(tile).not.toContain("Check setup");
-  });
-
   it("S-230/S-242: costLabel renders a plain-amount cost line; omitted means no cost element", () => {
     const withCost = renderToStaticMarkup(
       createElement(AgentTile, { agent: agents[0], href: "/squads/s1/agents/a1", costLabel: "USD 1.2500" }),
@@ -236,5 +222,29 @@ describe("AgentTile presence (S-473)", () => {
 
   it("shows no presence chip when the platform does not report the pod", () => {
     expect(tile(base)).not.toContain("presence");
+  });
+});
+
+describe("Leader badge on the agent tile", () => {
+  const render = (agent: Agent) => renderToStaticMarkup(createElement(AgentTile, { agent, href: "/x" }));
+
+  it("shows a Leader badge after the name of a squad leader", () => {
+    const html = render({ id: "l1", squad_id: "s1", name: "Lead", role: "planner", status: "idle", leader: true });
+    expect(html).toContain('class="leader-badge"');
+    expect(html).toContain(">Leader</span>");
+    expect(html).toContain('aria-label="Lead, squad leader, idle"');
+    // The badge sits in the name row, after the name.
+    expect(html.indexOf(">Lead</span>")).toBeLessThan(html.indexOf("leader-badge"));
+  });
+
+  it("shows no badge for an agent without a leader capability", () => {
+    for (const agent of [
+      { id: "m1", squad_id: "s1", name: "Member", status: "idle", leader: false },
+      { id: "m2", squad_id: "s1", name: "Older", status: "idle" },
+    ] as Agent[]) {
+      const html = render(agent);
+      expect(html).not.toContain("leader-badge");
+      expect(html).not.toContain("squad leader");
+    }
   });
 });

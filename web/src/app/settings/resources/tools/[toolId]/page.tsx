@@ -21,7 +21,6 @@ import { useRouter, useParams } from "next/navigation";
 import { BuiltinToolConfig } from "../../../../../components/BuiltinToolConfig";
 import { DeleteResourceButton } from "../../../../../components/DeleteResourceButton";
 import { EmptyState } from "../../../../../components/EmptyState";
-import { Loading } from "../../../../../components/Loading";
 import { StatusChip } from "../../../../../components/StatusChip";
 import { useAuth } from "../../../../../lib/auth";
 import { useApi } from "../../../../../lib/useApi";
@@ -35,14 +34,10 @@ export default function ToolConfigPage() {
   const { user } = useAuth();
   const isAdmin = isPlatformAdmin(user?.role);
 
-  return (
-    <>
-      {isBuiltinToolName(toolId) ? (
-        <BuiltinToolRoute name={toolId} isAdmin={isAdmin} />
-      ) : (
-        <RegistryToolRoute id={toolId} isAdmin={isAdmin} />
-      )}
-    </>
+  return isBuiltinToolName(toolId) ? (
+    <BuiltinToolRoute name={toolId} isAdmin={isAdmin} />
+  ) : (
+    <RegistryToolRoute id={toolId} isAdmin={isAdmin} />
   );
 }
 
@@ -107,7 +102,7 @@ function RegistryToolRoute({ id, isAdmin }: { readonly id: string; readonly isAd
       );
     }
     if (resource.loading && !resource.data) {
-      return <Loading block>Loading tool…</Loading>;
+      return <div className="notice">Loading tool…</div>;
     }
     if (resource.data) {
       return <RegistryToolForm resource={resource.data} isAdmin={isAdmin} onSaved={() => resource.refresh()} />;
@@ -241,7 +236,7 @@ function RegistryToolForm({
               disabled={busy || !dirty || name.trim() === ""}
               onClick={() => { void save(); }}
             >
-              {busy ? <Loading>Saving…</Loading> : "Save changes"}
+              Save changes
             </button>
             {savedNote ? (
               <output className="notice" aria-live="polite">{savedNote}</output>

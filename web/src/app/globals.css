@@ -566,6 +566,8 @@ button {
 .chip-stalled { color: var(--status-stalled); background: var(--status-stalled-bg); }
 .chip-blocked { color: var(--status-blocked); background: var(--status-blocked-bg); }
 .chip-in-review { color: var(--status-in-review); background: var(--status-in-review-bg); }
+/* An agent waiting for the owner's approval: the same "needs a person" colours as In review. */
+.chip-waiting-approval { color: var(--status-in-review); background: var(--status-in-review-bg); }
 .chip-idle { color: var(--status-idle); background: var(--status-idle-bg); }
 .chip-error { color: var(--status-error); background: var(--status-error-bg); }
 /* S-180: pre-save provider/model Test button status line. */
@@ -623,7 +625,7 @@ button {
   color: var(--ink-muted);
 }
 
-/* The Cost card's date range. */
+/* S-416: a note in the card's top-right corner (the Cost card's range). */
 .metric-aside {
   font-size: 12px;
   font-weight: 500;
@@ -678,6 +680,23 @@ button {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 4px var(--space-3);
+}
+
+.metric-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: 1px;
+}
+
+.metric-dot.is-running {
+  background: var(--status-running);
+}
+
+.metric-dot.is-error {
+  background: var(--status-error);
 }
 
 .entity-list {
@@ -1154,7 +1173,7 @@ fieldset.routine-presets { min-width: 0; margin: 0; padding: 0; border: 0; }
   /* Squad name in the contextual strip stays compact. */
   .rail-secondary > div {
     padding: 0 !important;
-    font-size: var(--text-base) !important;
+    font-size: var(--text-md) !important;
     white-space: nowrap;
   }
 
@@ -2709,13 +2728,6 @@ button.squad-tab.active {
   filter: saturate(0.55);
 }
 
-/* In-flight actions stay disabled, but their progress must remain legible. */
-:is(.btn, .chat-send):is(:disabled, [aria-disabled="true"]):has(> [role="status"]) {
-  opacity: 0.85;
-  cursor: progress;
-  filter: none;
-}
-
 /* S-175: stop button — the send button while a turn is in flight. */
 .chat-send.stop {
   background: var(--status-blocked);
@@ -2792,7 +2804,8 @@ button.squad-tab.active {
   background: var(--surface);
 }
 
-/* S-154: show the current working verb below the streaming reply. */
+/* S-154: "Combobulating…" typing indicator shown while the agent's turn
+   is still in flight (newest message is the user's, lock not expired). */
 .chat-typing-row {
   margin-top: var(--space-2);
 }
@@ -2866,6 +2879,45 @@ button.squad-tab.active {
   font-size: var(--text-sm);
   color: var(--ink-muted);
   font-style: italic;
+}
+
+.chat-typing-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.chat-typing-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink-muted);
+  animation: chat-typing-bounce 1.2s infinite ease-in-out;
+}
+
+.chat-typing-dots span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.chat-typing-dots span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes chat-typing-bounce {
+  0%, 60%, 100% {
+    transform: translateY(0);
+    opacity: 0.4;
+  }
+  30% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-typing-dots span {
+    animation: none;
+    opacity: 0.7;
+  }
 }
 
 /* ADR-0031 (S-477): the reply an agent is writing, as it streams in. */
@@ -3536,117 +3588,27 @@ button.squad-tab.active {
    ============================================================ */
 
 .token-meter {
-  position: relative;
-  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
   margin: var(--space-2) 0;
-  font-size: var(--text-sm);
-  color: var(--ink-muted);
-}
-
-.agent-instructions .token-meter {
-  margin-block: 0 var(--space-1);
-}
-
-.token-meter-head {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0 var(--space-2);
-  margin-bottom: var(--space-1);
-}
-
-.token-meter-title,
-.token-meter-info {
-  display: inline-flex;
-  align-items: center;
-}
-
-.token-meter-title {
-  gap: var(--space-1);
-  color: var(--ink);
-  font-weight: 500;
-}
-
-.token-meter-info-button {
-  display: inline-grid;
-  place-items: center;
-  padding: 0;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--radius-round);
-}
-
-.token-meter-info-button:is(:hover, :focus-visible, [aria-expanded="true"]) {
-  background: var(--status-running-bg);
-  color: var(--status-running);
-}
-
-.token-meter-help {
-  position: absolute;
-  z-index: 3;
-  inset-inline-start: 0;
-  bottom: 100%;
-  width: min(100%, 320px);
-  padding: var(--space-3);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-xl);
-  background: var(--surface);
-  color: var(--ink-muted);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 16%);
-  font-weight: 400;
-  line-height: 1.5;
-}
-
-.token-meter-help.is-below {
-  bottom: auto;
-  top: calc(100% - 10px);
-}
-
-.token-meter-limit {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 var(--space-2);
-  margin-top: var(--space-1);
-}
-
-.token-meter-limit strong {
-  color: var(--ink);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.token-meter-label {
-  margin-inline-start: auto;
-  font-size: var(--text-sm);
 }
 
 .token-meter-track {
-  height: 6px;
-  background: var(--line-strong);
-  border-radius: var(--radius-round);
+  position: relative;
+  flex: 1;
+  height: 8px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
   overflow: hidden;
 }
 
 .token-meter-fill {
   height: 100%;
-  /* Keep non-empty drafts visible even at less than one percent. */
-  min-width: 3px;
-  border-radius: inherit;
+  border-radius: var(--radius-sm);
   background: var(--status-done);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .token-meter-fill { transition: width var(--motion-base) var(--ease-out); }
-}
-
-@media (max-width: 767px), (pointer: coarse) {
-  .token-meter-info-button {
-    width: 44px;
-    height: 44px;
-  }
-  .token-meter-info-button svg { width: 18px; height: 18px; }
+  transition: width var(--motion-base) var(--ease-out);
 }
 
 .meter-warn .token-meter-fill {
@@ -3661,12 +3623,20 @@ button.squad-tab.active {
   opacity: 0.55;
 }
 
-.token-meter-flag {
-  display: block;
-  margin-top: var(--space-1);
+.token-meter-soft-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--line-strong);
 }
 
-.meter-warn .token-meter-flag {
+.token-meter-label {
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.token-meter-flag {
   color: var(--status-paused);
 }
 
@@ -4102,6 +4072,27 @@ a.agent-pill:hover {
   font-size: var(--text-xs);
   color: var(--ink-muted);
   white-space: nowrap;
+}
+
+.composer-working-spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: composer-working-spin 0.9s linear infinite;
+}
+
+@keyframes composer-working-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer-working-spinner {
+    animation-duration: 2.4s;
+  }
 }
 
 .composer-context {
@@ -4938,6 +4929,12 @@ a.agent-pill:hover {
   flex-wrap: wrap;
 }
 
+/* S-201: more breathing room so the chart border isn't hugging the
+   title and the toggle switches. */
+.chart-card {
+  margin-top: var(--space-4);
+}
+
 /* S-201: axis labels render as HTML (fixed page-text size) instead of
    SVG text that scaled up with the stretched viewBox. The frame keeps a
    fixed pixel height so vertical viewBox units map 1:1 to CSS px. */
@@ -5304,7 +5301,7 @@ a.agent-pill:hover {
   width: 28px;
   height: 28px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
   cursor: pointer;
@@ -5406,7 +5403,7 @@ a.agent-pill:hover {
   gap: var(--space-2);
   padding: var(--space-2);
   border-radius: var(--radius-md);
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-left-width: 3px;
 }
 
@@ -5473,7 +5470,7 @@ a.agent-pill:hover {
   justify-content: center;
   margin-top: var(--space-2);
   padding-top: var(--space-2);
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--line);
 }
 
 .notif-popover-footer a {
@@ -5521,7 +5518,7 @@ a.agent-pill:hover {
   align-items: flex-start;
   gap: var(--space-3);
   padding: var(--space-3);
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-left-width: 4px;
   border-radius: var(--radius-lg);
   background: var(--surface-raised, var(--surface));
@@ -5669,7 +5666,7 @@ a.agent-pill:hover {
 /* S-201: full-message reading view (drill-through from the list). */
 .inbox-detail {
   margin-top: var(--space-3);
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface);
   padding: var(--space-4);
@@ -5696,7 +5693,7 @@ a.agent-pill:hover {
   color: var(--ink-muted);
   font-size: var(--text-sm);
   padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--line);
   margin-bottom: var(--space-3);
 }
 
@@ -5771,7 +5768,7 @@ a.agent-pill:hover {
 .inbox-detail-footer {
   margin-top: var(--space-4);
   padding-top: var(--space-3);
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--line);
 }
 
 .inbox-body-text {
@@ -6121,6 +6118,35 @@ a.agent-pill:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   overflow-wrap: normal;
+}
+
+/* The name and, for a squad leader, the Leader badge on one line: the
+   name shrinks with an ellipsis, the badge keeps its size. */
+.agent-tile-name-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.agent-tile-name-row .agent-tile-name {
+  min-width: 0;
+}
+
+/* Leader badge: the agent holds a squad leader capability. Agent tile and
+   agent page header. */
+.leader-badge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-sm);
+  padding: 0 6px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  white-space: nowrap;
 }
 
 .agent-tile .agent-tile-role {
@@ -6514,8 +6540,35 @@ a.agent-pill:hover {
   color: var(--ink-muted);
 }
 
+/* S-431 (ADR-0026): platform health. Services beside AI providers and
+   Storage; one column on narrow screens. */
+.dashboard-health-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.dashboard-health-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+@media (max-width: 1100px) {
+  .dashboard-health-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Needs attention: one link per count. A non-zero count takes the tone
    (red for failures, amber for waiting); zero stays quiet. */
+.attention-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--space-3);
+}
+
 .attention-tile {
   display: flex;
   flex-direction: column;
@@ -6568,6 +6621,17 @@ a.agent-pill:hover {
 }
 
 /* Platform services table. */
+.services-table thead th:nth-child(1) { width: 30%; }
+.services-table thead th:nth-child(2) { width: 22%; }
+.services-table thead th:nth-child(3) { width: 13%; }
+.services-table thead th:nth-child(4) { width: 35%; }
+
+.services-table tbody th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--ink);
+}
+
 .service-name,
 .service-about,
 .service-detail {
@@ -6701,6 +6765,20 @@ a.agent-pill:hover {
   background: var(--selected);
   font-size: 12px;
   color: var(--ink-muted);
+}
+
+.recent-errors-none {
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+}
+
+/* S-431: the Users card's active count and the Cost card's pace. */
+.metric-dot.is-active {
+  background: var(--status-done);
+}
+
+.metric-counts .is-active {
+  color: var(--status-done);
 }
 
 .metric-pace.is-over {
@@ -6925,7 +7003,6 @@ a.agent-pill:hover {
   display: flex;
   align-items: center;
   min-height: 30px;
-  overflow-wrap: anywhere;
   padding: 4px var(--space-2);
   border-radius: var(--radius-md);
   color: var(--ink-muted);
@@ -6933,15 +7010,6 @@ a.agent-pill:hover {
   line-height: 1.35;
   cursor: pointer;
   user-select: none;
-}
-
-/* The options are portalled outside the field. Keep them as easy to
-   tap as the controls in the creation panel on small screens. */
-@media (max-width: 767px) {
-  .settings-grid .select-trigger,
-  .select-option {
-    min-height: 44px;
-  }
 }
 
 .select-option.active {
@@ -9423,7 +9491,23 @@ a.agent-pill:hover {
 .presence-error { color: var(--status-error); }
 .presence-error::before { background: var(--status-error); }
 
-/* S-473: keep the workspace loader centered in the file list. */
+/* S-473: a small spinner, and the workspace loader that uses it. */
+.spinner {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 50%;
+  border: 2.5px solid var(--line);
+  border-top-color: var(--status-running);
+  animation: spinner-turn 0.8s linear infinite;
+}
+@keyframes spinner-turn {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 2.4s; }
+}
+
 .ws-loader {
   display: flex;
   align-items: center;
@@ -9445,6 +9529,39 @@ a.agent-pill:hover {
 }
 .ws-loader-hint {
   font-size: var(--text-sm);
+}
+
+/* S-492: the animated skquad mark (components/Loading.tsx), for the
+   route loading screen and the session check. The SVG holds the
+   animation and stands still under prefers-reduced-motion. */
+.loading-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.loading-mark {
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+  background: url("/skquad-loading.svg") center / contain no-repeat;
+}
+.loading-block .loading-mark {
+  width: var(--space-7);
+  height: var(--space-7);
+  margin-bottom: var(--space-2);
+}
+/* Legible on a solid primary button. */
+.btn-primary .loading-mark {
+  filter: brightness(0) invert(1);
+}
+@media (forced-colors: active) {
+  .loading-mark {
+    background: CanvasText;
+    mask: url("/skquad-loading.svg") center / contain no-repeat;
+    forced-color-adjust: none;
+  }
 }
 
 /* S-472: the model dialog's thinking-levels editor. A column like any

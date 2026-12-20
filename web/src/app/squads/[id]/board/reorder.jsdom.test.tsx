@@ -16,7 +16,6 @@ vi.mock("next/link", () => ({
 }));
 
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams(window.location.search),
   useParams: () => ({ id: "s1" }),
   useRouter: () => ({ push: vi.fn() }),
 }));

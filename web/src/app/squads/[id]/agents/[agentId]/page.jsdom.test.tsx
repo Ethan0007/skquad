@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const env = vi.hoisted(() => ({
   liveTurns: {} as Record<string, unknown>,
+  replyTick: 0,
   // S-455: owner_id of squad sq1 in the admin squads list (undefined = not sent).
   squadOwner: undefined as string | undefined,
   // S-455: the admin squads list has not loaded yet.
@@ -98,7 +99,6 @@ vi.mock("next/link", () => ({
 }));
 
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams(window.location.search),
   useParams: () => ({ id: "sq1", agentId: "ag1" }),
   useRouter: () => ({ push: env.push }),
 }));
@@ -192,7 +192,7 @@ vi.mock("../../../../../components/RestAgentCredential", () => ({
 // ADR-0031: live turns come from env; the rest of the module is real.
 vi.mock("../../../../../lib/chatStream", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../../../lib/chatStream")>();
-  return { ...actual, useChatStream: () => ({ turns: env.liveTurns, healthy: false, replyTick: 0 }) };
+  return { ...actual, useChatStream: () => ({ turns: env.liveTurns, healthy: false, replyTick: env.replyTick }) };
 });
 
 vi.mock("../../../../../lib/auth", () => ({
@@ -368,7 +368,6 @@ vi.mock("../../../../../lib/api", () => ({
 }));
 
 import AgentProfilePage from "./page";
-import { applyChatStreamEvent } from "../../../../../lib/chatStream";
 import { WORKING_VERBS } from "../../../../../lib/workingVerbs";
 import { chooseOption, optionLabels, selectedValue } from "../../../../../test/select";
 
@@ -416,7 +415,6 @@ function agent(overrides: Record<string, unknown> = {}) {
     role: "implementer",
     status: "busy",
     ai_model_id: "m1",
-    identity_id: "idn1",
     fallback_ai_model_id: "m2",
     idle_timeout_sec: 600,
     storage_enabled: true,
@@ -461,9 +459,10 @@ function chatMsg(id: string, from: "user" | "agent", text: string, extra: Record
 
 beforeEach(() => {
   env.liveTurns = {};
+  env.replyTick = 0;
   env.execSettings = undefined;
   env.agentConfirmations = [];
-  env.squadOwner = "me";
+  env.squadOwner = undefined;
   env.squadsLoading = false;
   env.agents = [agent()];
   env.agentsLoading = false;
@@ -517,6 +516,14 @@ beforeEach(() => {
   env.refreshes = [];
   env.push = vi.fn();
 });
+
+function chip(label: string): HTMLElement {
+  // S-332: the agent screen now also has a "Workspace" tab button; the
+  // metric chips live under .metric-chip, so prefer that match.
+  const el =
+    screen.getAllByText(label).find((n) => n.closest(".metric-chip") !== null) ?? screen.getByText(label);
+  return (el.closest(".metric-chip") ?? el.parentElement) as HTMLElement;
+}
 
 // S-416: Settings opens with its Prompt, tools & grants rows closed; the
 // tests that reach into a row open them all.
@@ -580,7 +587,7 @@ describe("title + tabs", () => {
     const { unmount } = render(<AgentProfilePage />);
     let browser = screen.getByTestId("browser-indicator");
     expectBrowserPill(browser, "Browser online");
-    expect(browser).toHaveAttribute("title", "Browser online: dedicated browser pod ready");
+    expect(browser).toHaveAttribute("title", "Browser online: dedicated browser ready");
     expect(browser).toHaveClass("is-online");
     unmount();
 
@@ -595,7 +602,7 @@ describe("title + tabs", () => {
     render(<AgentProfilePage />);
     browser = screen.getByTestId("browser-indicator");
     expectBrowserPill(browser, "Browser error");
-    expect(browser).toHaveAttribute("title", "Browser error: browser pod limit reached");
+    expect(browser).toHaveAttribute("title", "Browser error: browser limit reached");
     expect(browser).not.toHaveClass("is-online");
   });
 
@@ -611,25 +618,12 @@ describe("title + tabs", () => {
 
   it("S-455: an admin who does not own the squad gets a notice, not file controls", async () => {
     env.squadOwner = "someone-else";
-    env.agents = [agent({ ai_model_id: "", identity_id: undefined })];
     render(<AgentProfilePage />);
-    expect(screen.getByText(/Ask the squad owner to finish setup/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Connect AI" })).not.toBeInTheDocument();
     const tabs = screen.getByRole("navigation", { name: "Agent sections" });
     await userEvent.click(within(tabs).getByRole("button", { name: "Workspace" }));
     expect(screen.getByTestId("workspace-explorer")).toHaveAttribute("data-owner-only", "true");
     await userEvent.click(within(tabs).getByRole("button", { name: "Memory" }));
     expect(screen.getByTestId("memory-panel")).toHaveAttribute("data-can-add", "false");
-  });
-
-  it("keeps workspace access when owner_id is omitted without enabling model setup", async () => {
-    env.squadOwner = undefined;
-    env.agents = [agent({ ai_model_id: "", identity_id: undefined })];
-    render(<AgentProfilePage />);
-    expect(screen.queryByRole("button", { name: "Connect AI" })).not.toBeInTheDocument();
-    const tabs = screen.getByRole("navigation", { name: "Agent sections" });
-    await userEvent.click(within(tabs).getByRole("button", { name: "Workspace" }));
-    expect(screen.getByTestId("workspace-explorer")).toHaveAttribute("data-owner-only", "false");
   });
 
   it("S-455: until the squad list is in, no workspace controls and no Add memories", async () => {
@@ -639,7 +633,6 @@ describe("title + tabs", () => {
     const tabs = screen.getByRole("navigation", { name: "Agent sections" });
     await userEvent.click(within(tabs).getByRole("button", { name: "Workspace" }));
     expect(screen.queryByTestId("workspace-explorer")).not.toBeInTheDocument();
-    expect(screen.getByText("Loading workspace…")).toBeInTheDocument();
     await userEvent.click(within(tabs).getByRole("button", { name: "Memory" }));
     expect(screen.getByTestId("memory-panel")).toHaveAttribute("data-can-add", "false");
   });
@@ -728,7 +721,7 @@ describe("S-398 settings layout", () => {
 });
 
 describe("restart flow", () => {
-  it("confirms and posts the restart, showing the eviction note", async () => {
+  it("confirms and posts the restart, showing the restarting note", async () => {
     render(<AgentProfilePage />);
     await userEvent.type(screen.getByPlaceholderText(/\/reset, \/restart/), "/restart");
     await userEvent.keyboard("{Enter}");
@@ -737,7 +730,7 @@ describe("restart flow", () => {
     await vi.waitFor(() =>
       expect(env.posts.some((p) => p.path === "/agents/ag1/restart")).toBe(true),
     );
-    expect(screen.getByText("Restarting agent (2 pod(s) evicted)")).toBeInTheDocument();
+    expect(screen.getByText("Restarting agent…")).toBeInTheDocument();
   });
 
   it("restart failure surfaces in the note", async () => {
@@ -790,24 +783,27 @@ describe("chat thread", () => {
     expect(order(card, screen.getByText("deployed")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it("labels only the rare reply states, never pending or delivered", async () => {
+    const t = (msAgo: number) => new Date(Date.now() - msAgo).toISOString();
+    env.chat = [
+      chatMsg("m1", "user", "q1", { created_at: t(60_000), status: "delivered" }),
+      chatMsg("m2", "agent", "saved a moment ago", { created_at: t(50_000), status: "pending" }),
+      chatMsg("m3", "user", "q2", { created_at: t(40_000), status: "delivered" }),
+      chatMsg("m4", "agent", "acked", { created_at: t(30_000), status: "delivered" }),
+      chatMsg("m5", "user", "q3", { created_at: t(20_000), status: "delivered" }),
+      chatMsg("m6", "agent", "too late", { created_at: t(10_000), status: "expired" }),
+    ];
+    const { container } = render(<AgentProfilePage />);
+    await screen.findByText("too late");
+    const labels = [...container.querySelectorAll(".chat-status")].map((el) => el.textContent);
+    expect(labels).toEqual(["expired"]);
+  });
+
   it("shows no approval cards when the control plane has no such route", async () => {
     env.agentConfirmations = null;
     render(<AgentProfilePage />);
     await screen.findByText("coder is listening");
     expect(screen.queryByRole("article", { name: /Approval request/ })).not.toBeInTheDocument();
-  });
-
-  it("keeps approvals visible without enabling chat when setup is incomplete", async () => {
-    env.agents = [agent({ identity_id: undefined })];
-    env.agentConfirmations = [{
-      id: "cf1", agent_id: "ag1", resource_id: "r1", tool: "exec#make",
-      state: "pending", can_decide: true, created_at: new Date().toISOString(),
-      display: "Run: make test", exec_argv: ["make", "test"],
-    }];
-    render(<AgentProfilePage />);
-    expect(await screen.findByText("Run: make test")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Finish setup" })).toBeEnabled();
-    expect(screen.queryByRole("button", { name: "Send message" })).not.toBeInTheDocument();
   });
 
   it("empty thread shows the listening state (S-304: reset is a /reset command)", () => {
@@ -1047,6 +1043,8 @@ describe("chat thread", () => {
       ).toBe(true),
     );
     expect(env.refreshes).toContain("/agents/ag1/chat");
+    // The message wakes the agent: the header reads it again at once.
+    expect(env.refreshes).toContain("/squads/sq1/agents");
     expect(box).toHaveValue("");
   });
 
@@ -1056,18 +1054,6 @@ describe("chat thread", () => {
     await vi.waitFor(() =>
       expect(env.posts.some((p) => p.path === "/agents/ag1/wake")).toBe(true),
     );
-  });
-
-  it("keeps the working status and composer available as a reply starts streaming", async () => {
-    env.chat = [chatMsg("c1", "user", "waiting", { status: "queued" })];
-    const { rerender } = render(<AgentProfilePage />);
-    const row = await screen.findByTestId("chat-working");
-    const verb = within(row).getByRole("status").textContent;
-    env.liveTurns = applyChatStreamEvent({}, "delta", { turn: "c1", seq: 1, text: "Working on it" }, Date.now());
-    rerender(<AgentProfilePage />);
-    expect(screen.getByTestId("chat-live-reply")).toHaveTextContent("Working on it");
-    expect(screen.getByTestId("chat-working").textContent).toBe(verb);
-    expect(screen.getByPlaceholderText("Message coder… it waits until the current reply is done")).toBeEnabled();
   });
 
   it("pending agent turn keeps the composer open and offers stop", async () => {
@@ -1087,7 +1073,8 @@ describe("chat thread", () => {
   });
 
   // S-262: the indicator must survive the first response chunk and stay
-  // until the turn-complete signal (final non-interim reply).
+  // until the turn-complete signal (final non-interim reply), with the
+  // composer locked the whole time.
   it("multi-message turn: interim reply renders and the working indicator stays", async () => {
     env.chat = [
       chatMsg("c1", "user", "big task", { status: "delivered" }),
@@ -1241,6 +1228,51 @@ describe("chat thread", () => {
     expect(screen.getByTestId("composer-working")).toBeInTheDocument();
     // Stop is only for a pending turn.
     expect(screen.queryByRole("button", { name: "Stop agent turn" })).not.toBeInTheDocument();
+  });
+
+  it("a reply streaming in shows the agent running and rereads the agent list", async () => {
+    // The last agent read (30 s poll) still says the agent is starting up.
+    env.agents = [agent({ status: "busy", runtime: { state: "starting" } })];
+    env.chat = [chatMsg("c1", "user", "first ask", { status: "pending" })];
+    env.liveTurns = {
+      c1: { turn: "c1", seq: 1, text: "Partial answer", reasoning: "", tools: [], stored: [], status: "live", updatedAt: 1 },
+    };
+    render(<AgentProfilePage />);
+    expect(await screen.findByText("Partial answer")).toBeInTheDocument();
+    const header = document.querySelector(".agent-header") as HTMLElement;
+    expect(within(header).getByText("Running")).toHaveClass("chip-running");
+    expect(within(header).queryByText("Waking up…")).not.toBeInTheDocument();
+    expect(within(header).getByText("Online")).toBeInTheDocument();
+    expect(env.refreshes).toContain("/squads/sq1/agents");
+  });
+
+  it("without a stream the header keeps the last agent read", async () => {
+    env.agents = [agent({ status: "busy", runtime: { state: "starting" } })];
+    render(<AgentProfilePage />);
+    const header = document.querySelector(".agent-header") as HTMLElement;
+    expect(within(header).getByText("Waking up…")).toBeInTheDocument();
+    expect(env.refreshes).not.toContain("/squads/sq1/agents");
+  });
+
+  it("a squad leader gets a Leader badge in the header; other agents do not", async () => {
+    env.agents = [agent({ leader: true })];
+    const { unmount } = render(<AgentProfilePage />);
+    const header = document.querySelector(".agent-header") as HTMLElement;
+    expect(await within(header).findByText("Leader")).toHaveClass("leader-badge");
+    unmount();
+
+    env.agents = [agent()];
+    render(<AgentProfilePage />);
+    const plain = document.querySelector(".agent-header") as HTMLElement;
+    expect(await within(plain).findByRole("heading", { name: "coder" })).toBeInTheDocument();
+    expect(within(plain).getByText("Running")).toBeInTheDocument();
+    expect(within(plain).queryByText("Leader")).not.toBeInTheDocument();
+  });
+
+  it("a stored reply rereads the agent list", async () => {
+    env.replyTick = 1;
+    render(<AgentProfilePage />);
+    await vi.waitFor(() => expect(env.refreshes).toContain("/squads/sq1/agents"));
   });
 
   it("no indicator when nothing is in progress", async () => {
@@ -1439,47 +1471,12 @@ describe("configuration tab", () => {
     expect(env.patches[0].body).not.toHaveProperty("chat_max_tool_steps");
   });
 
-  it("keeps settings editable and chat history readable before setup", async () => {
-    env.agents = [agent({ ai_model_id: "", fallback_ai_model_id: "", identity_id: undefined })];
-    env.chat = [chatMsg("c1", "user", "Earlier message")];
+  it("agent without a primary model blocks save with a reason", async () => {
+    env.agents = [agent({ ai_model_id: "", fallback_ai_model_id: "" })];
     render(<AgentProfilePage />);
-    expect(screen.getByText("Setup needed")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Connect AI" })).toBeEnabled();
-    expect(screen.getByText("Earlier message")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Send message" })).not.toBeInTheDocument();
     await openConfigTab();
-    expect(screen.getByRole("button", { name: "Provision identity now" })).toBeDisabled();
-    await userEvent.type(screen.getByLabelText("Role"), "x");
-    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    await vi.waitFor(() => expect(env.patches).toHaveLength(1));
-    expect(env.patches[0].body).toMatchObject({ role: "implementerx" });
-    expect(env.patches[0].body).not.toHaveProperty("ai_model_id");
-    expect(env.patches[0].body).not.toHaveProperty("fallback_ai_model_id");
-  });
-
-  it("opens chat once a connected agent has its identity", () => {
-    env.agents = [agent({ identity_id: undefined })];
-    const { rerender } = render(<AgentProfilePage />);
-    expect(screen.getByRole("button", { name: "Finish setup" })).toBeEnabled();
-    expect(screen.queryByText("coder is listening")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Send message" })).not.toBeInTheDocument();
-    env.agents = [agent()];
-    rerender(<AgentProfilePage />);
-    expect(screen.queryByText("Setup needed")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Send message" })).toBeInTheDocument();
-  });
-
-  it("keeps edits to a pending agent when a model is connected from the notice", async () => {
-    env.agents = [agent({ ai_model_id: "", fallback_ai_model_id: "", identity_id: undefined })];
-    const { rerender } = render(<AgentProfilePage />);
-    expect(screen.getByText("coder is saved")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Review settings" }));
-    await userEvent.type(screen.getByLabelText("Role"), "x");
-    env.agents = [agent({ fallback_ai_model_id: "" })];
-    rerender(<AgentProfilePage />);
-    expect(screen.getByLabelText("Role")).toHaveValue("implementerx");
-    expect(selectedValue(screen.getByLabelText("Primary model (required)"))).toBe("m1");
-    expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    expect(screen.getByText("A primary model is required.")).toBeInTheDocument();
   });
 
   it("invalid storage size blocks save with a reason", async () => {
@@ -1961,7 +1958,6 @@ describe("branch coverage extras", () => {
     env.agents = [];
     env.agentsLoading = true;
     render(<AgentProfilePage />);
-    expect(screen.getByText("Loading agent…")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Agent" })).toBeInTheDocument();
     expect(document.querySelector(".agent-header-sub")).toHaveTextContent(/^No role set · Platform team$/);
     expect(screen.queryByRole("button", { name: "Restart agent" })).not.toBeInTheDocument();
@@ -1975,17 +1971,6 @@ describe("branch coverage extras", () => {
     await userEvent.keyboard("{Enter}");
     await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Reset chat" }));
     await vi.waitFor(() => expect(screen.getByText("reset failed")).toBeInTheDocument());
-  });
-
-  it("restart with an empty response reads zero pods", async () => {
-    env.restartPods = null;
-    render(<AgentProfilePage />);
-    await userEvent.type(screen.getByPlaceholderText(/\/reset, \/restart/), "/restart");
-    await userEvent.keyboard("{Enter}");
-    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Restart agent" }));
-    await vi.waitFor(() =>
-      expect(screen.getByText("Restarting agent (0 pod(s) evicted)")).toBeInTheDocument(),
-    );
   });
 
   it("message with no text and no attachments renders the (no text) placeholder", async () => {
@@ -2215,8 +2200,9 @@ describe("branch coverage extras 2", () => {
     const save = screen.getByRole("button", { name: "Save changes" });
     expect(save).toBeDisabled();
     await userEvent.type(screen.getByPlaceholderText("e.g. implementer"), "worker");
-    expect(save).toBeEnabled();
-    await chooseOption(screen.getByLabelText("Primary model (optional)"), "m1");
+    // The UI requires a primary model before saving.
+    expect(screen.getByText("A primary model is required.")).toBeInTheDocument();
+    await chooseOption(screen.getByLabelText("Primary model (required)"), "m1");
     await userEvent.click(save);
     await vi.waitFor(() => expect(env.patches).toHaveLength(1));
     expect(env.patches[0].body).toEqual({

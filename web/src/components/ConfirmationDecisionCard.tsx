@@ -113,8 +113,7 @@ export function ConfirmationDecisionCard({
         // (React escapes it; the CP strips control characters).
         <pre className="confirmation-display">{confirmation.display}</pre>
       ) : null}
-      {/* The badge is optimistic. Only call a decision final after the server accepts it. */}
-      {answeredHere || confirmation.state !== "pending" ? (
+      {isDecided ? (
         <p className="confirmation-decided-note">
           {`${outcome}. This card is final. Manage standing authorizations under Settings → Standing Grants.`}
         </p>
@@ -124,9 +123,11 @@ export function ConfirmationDecisionCard({
         confirmationId={confirmation.id}
         execArgv={confirmation.exec_argv}
         hidden={isDecided}
-        onOptimistic={setDecided}
+        onOptimistic={(state) => {
+          setDecided(state);
+          setAnsweredHere(state !== "");
+        }}
         onDecided={(row) => {
-          setAnsweredHere(true);
           if (row?.id === confirmation.id) setConfirmation({ ...confirmation, ...row });
         }}
         onConflict={() => load()}

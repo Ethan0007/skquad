@@ -22,12 +22,12 @@ import {
   RUNTIME_LABELS,
 } from "../lib/embedderRuntime";
 import { DEFAULT_IDLE_SCALE_TO_ZERO_MINUTES } from "../lib/idleScaleToZero";
-import { Loading } from "./Loading";
 import { DriftReportsPanel } from "./DriftReportsPanel";
 import {
   type PlatformSettingsChanges,
   type PlatformSettingsCurrent,
   type PlatformSettingsFormValues,
+  DEFAULT_APPROVAL_EXPIRY_HOURS,
   diffPlatformSettings,
   formatGatewayKeysResult,
   formatGatewayModelsResult,
@@ -60,6 +60,9 @@ function describeSaved(changes: PlatformSettingsChanges): string {
       `agents get ${r.cpu_request} CPU request / ${r.cpu_limit} limit, ${r.memory_request} memory request / ${r.memory_limit} limit`,
     );
   }
+  if (changes.approval_expiry_hours !== undefined) {
+    parts.push(`approval requests expire after ${changes.approval_expiry_hours} hour(s) without an answer`);
+  }
   return `Saved: ${parts.join("; ")}.`;
 }
 
@@ -91,6 +94,7 @@ export function PlatformSettingsTab() {
       idleMinutes: DEFAULT_IDLE_SCALE_TO_ZERO_MINUTES,
       embedderRuntime: DEFAULT_EMBEDDER_RUNTIME,
       agentResources: defaultAgentResources(),
+      approvalExpiryHours: DEFAULT_APPROVAL_EXPIRY_HOURS,
     }),
   );
   const [loading, setLoading] = useState(true);
@@ -137,6 +141,7 @@ export function PlatformSettingsTab() {
           idleMinutes: -1,
           embedderRuntime: DEFAULT_EMBEDDER_RUNTIME,
           agentResources: defaultAgentResources(),
+          approvalExpiryHours: -1,
         },
         form,
       ),
@@ -198,7 +203,6 @@ export function PlatformSettingsTab() {
       <div className="section-head">
         <h2>Platform</h2>
         <div className="section-head-actions">
-          {loading && <Loading>Loading settings…</Loading>}
           {dirty ? <span className="entity-meta">Unsaved changes</span> : null}
           <button
             type="button"
@@ -208,7 +212,7 @@ export function PlatformSettingsTab() {
               void submit();
             }}
           >
-            {saving ? <Loading>Saving…</Loading> : "Save"}
+            {saving ? "Saving…" : "Save"}
           </button>
         </div>
       </div>
@@ -247,6 +251,36 @@ export function PlatformSettingsTab() {
         </label>
         {current !== null ? (
           <p className="field-hint">Current platform setting: {current.idleMinutes} minute(s).</p>
+        ) : null}
+      </div>
+
+      <div className="card settings-card platform-card">
+        <h3>Approval requests</h3>
+        <p className="field-hint">
+          When an agent needs approval to run a command or use a tool, the request waits this long for an
+          answer. After that it closes as expired, leaves the Inbox, and the agent has to ask again.
+        </p>
+        <label className="field field-inline" style={{ marginBottom: 0 }}>
+          <span>Expire after</span>
+          <span className="input-with-unit">
+            <input
+              className="input-num"
+              aria-label="Approval requests expire after hours"
+              value={form.approvalExpiryHours}
+              onChange={(e) => {
+                setForm((f) => ({ ...f, approvalExpiryHours: e.target.value.replace(/\D/g, "") }));
+                setNote("");
+                setError("");
+              }}
+              inputMode="numeric"
+              maxLength={3}
+              disabled={loading || saving}
+            />
+            <span className="input-unit">hours without an answer</span>
+          </span>
+        </label>
+        {current !== null ? (
+          <p className="field-hint">Current platform setting: {current.approvalExpiryHours} hour(s).</p>
         ) : null}
       </div>
 
@@ -320,10 +354,10 @@ export function PlatformSettingsTab() {
       <div className="card settings-card platform-card">
         <h3>Gateway convergence</h3>
         <p className="field-hint">
-          Repair drift between skquad&apos;s state and the LLM gateway. Reconcile keys converges every
-          agent&apos;s gateway virtual key with its current grants; reconcile models registers active
+          Repair drift between skquad's state and the LLM gateway. Reconcile keys converges every
+          agent's gateway virtual key with its current grants; reconcile models registers active
           models missing from the gateway, re-keys stale credentials, and removes gateway entries
-          left behind under an active model&apos;s name or by a deprecated model (the result lists what
+          left behind under an active model's name or by a deprecated model (the result lists what
           it removed). Both are idempotent and safe to re-run.
         </p>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -335,7 +369,7 @@ export function PlatformSettingsTab() {
               void runReconcile("keys");
             }}
           >
-            {reconciling === "keys" ? <Loading>Reconciling…</Loading> : "Reconcile gateway keys"}
+            {reconciling === "keys" ? "Reconciling…" : "Reconcile gateway keys"}
           </button>
           <button
             type="button"
@@ -345,7 +379,7 @@ export function PlatformSettingsTab() {
               void runReconcile("models");
             }}
           >
-            {reconciling === "models" ? <Loading>Reconciling…</Loading> : "Reconcile gateway models"}
+            {reconciling === "models" ? "Reconciling…" : "Reconcile gateway models"}
           </button>
         </div>
         {gwError ? (

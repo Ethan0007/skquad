@@ -3,7 +3,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { pickActiveSection } from "../lib/settingsNav";
 import { orText, plural } from "../lib/format";
-import { Loading } from "./Loading";
 
 // S-416 (UI v3 design): the pieces every settings page shares, drawn as on
 // the AgentSettings board: an index of sections that follows the scroll,
@@ -97,7 +96,7 @@ export function SettingsSaveBar({
         Discard
       </button>
       <button type="button" className="btn btn-primary" disabled={saveDisabled} onClick={onSave}>
-        {busy ? <Loading>Saving…</Loading> : saveLabel}
+        {busy ? "Saving…" : saveLabel}
       </button>
     </div>
   );

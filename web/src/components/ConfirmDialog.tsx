@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Loading } from "./Loading";
 import { Modal } from "./Modal";
 
 // Destructive-action confirm. Requires the resource name typed in when
@@ -58,7 +57,7 @@ export function ConfirmDialog({
             }
           }}
         >
-          {busy ? <Loading>Deleting…</Loading> : confirmLabel}
+          {busy ? "Deleting…" : confirmLabel}
         </button>
       </div>
     </Modal>

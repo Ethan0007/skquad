@@ -11,18 +11,14 @@
 // status (Active, Idle, Error, with counts) and owner.
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Suspense, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { EmptyState } from "../../components/EmptyState";
-import { Loading } from "../../components/Loading";
 import { IconSearch, IconSquadTeam } from "../../components/icons";
 import { Modal, ModalForm } from "../../components/Modal";
 import { PromptTemplatePicker } from "../../components/PromptTemplatePicker";
 import { apiPost } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useApi } from "../../lib/useApi";
-import { isPlatformAdmin } from "../../lib/aimodels";
-import { useCreationPanel } from "../../lib/useCreationPanel";
 import type { Squad } from "../../lib/api";
 import type { DashboardPayload, DashboardSquad } from "../../lib/dashboard";
 import { agentInitials, costCaption, monthToDateCost, seriesById, squadSummary } from "../../lib/directory";
@@ -31,8 +27,6 @@ import { buildSquadDirectory, ownerNameFor, type SquadStatusFilter } from "../..
 import { initialsFor } from "../../lib/usermenu";
 import type { DashboardUsagePayload } from "../../lib/usage";
 import { Select } from "../../components/Select";
-import "../../components/creation-panel.css";
-import "./squads.css";
 
 const STATUSES: { id: SquadStatusFilter; label: string }[] = [
   { id: "all", label: "All" },
@@ -42,23 +36,14 @@ const STATUSES: { id: SquadStatusFilter; label: string }[] = [
 ];
 
 export default function SquadsPage() {
-  return (
-    <Suspense fallback={<Loading block>Loading squads…</Loading>}>
-      <SquadsContent />
-    </Suspense>
-  );
-}
-
-function SquadsContent() {
   const { token, user } = useAuth();
   // S-166: platform admins see every squad.
-  const isAdmin = isPlatformAdmin(user?.role);
+  const isAdmin = user?.role === "platform_admin";
   const squads = useApi<Squad[]>(isAdmin ? "/squads?all=true" : "/squads");
   const dashboard = useApi<DashboardPayload>("/dashboard");
   const usage = useApi<DashboardUsagePayload>("/dashboard/usage?days=30");
-  const items = useMemo(() => squads.data ?? [], [squads.data]);
-  const panel = useCreationPanel("newSquad");
-  const router = useRouter();
+  const items = squads.data ?? [];
+  const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<SquadStatusFilter>("all");
   const [ownerId, setOwnerId] = useState("");
@@ -82,17 +67,17 @@ function SquadsContent() {
 
   return (
     <>
-      <div className="section-head squad-directory-heading">
+      <div className="section-head">
         <h1 className="page-title" style={{ margin: 0 }}>
           Squads <span className="page-count">{squads.data ? items.length : ""}</span>
         </h1>
-        <button type="button" className="btn btn-primary" onClick={panel.show}>
+        <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
           + New squad
         </button>
       </div>
       {squads.error ? <div className="notice error">{squads.error}</div> : null}
       {items.length > 0 ? (
-        <div className="directory-toolbar squad-filters">
+        <div className="directory-toolbar">
           <label className="directory-search">
             <span className="sr-only">Search squads</span>
             <IconSearch />
@@ -100,7 +85,7 @@ function SquadsContent() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search squads"
+              placeholder="Search by name, mission or owner"
             />
           </label>
           <fieldset className="segmented" aria-label="Status">
@@ -116,7 +101,7 @@ function SquadsContent() {
               </button>
             ))}
           </fieldset>
-          <label className="squad-owner-filter">
+          <label>
             <span className="sr-only">Owner</span>
             <Select
               value={ownerId}
@@ -134,14 +119,12 @@ function SquadsContent() {
       {items.length > 0 && directory.squads.length === 0 ? (
         <EmptyState title="No squads match" hint="Try another search, status or owner." />
       ) : null}
-      {squads.loading && !squads.data ? (
-        <Loading block>Loading squads…</Loading>
-      ) : items.length === 0 ? (
+      {!squads.loading && items.length === 0 ? (
         <EmptyState
           title="No squads yet"
-          hint="Create a team of agents that share a mission and a task board."
+          hint="A squad owns agents and a board, kept apart from other squads. Create one to get started."
           action={
-            <button type="button" className="btn btn-primary" onClick={panel.show}>
+            <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
               + Create your first squad
             </button>
           }
@@ -153,7 +136,6 @@ function SquadsContent() {
               key={squad.id}
               squad={squad}
               dash={dashSquads.get(squad.id)}
-              canAdd={!!user?.id && user.id === squad.owner_id}
               ownerName={ownerNameFor(squad, dashSquads.get(squad.id), user?.id)}
               myInitials={initialsFor(user?.name, user?.email)}
               costLabel={
@@ -166,13 +148,12 @@ function SquadsContent() {
           ))}
         </div>
       )}
-      {panel.open ? (
+      {creating ? (
         <SquadCreateModal
-          onClose={panel.close}
-          onCreated={(squad) => {
-            panel.close();
+          onClose={() => setCreating(false)}
+          onCreated={() => {
+            setCreating(false);
             squads.refresh();
-            router.push(`/squads/${squad.id}`);
           }}
           token={token}
         />
@@ -185,7 +166,6 @@ function SquadCard({
   squad,
   dash,
   ownerName,
-  canAdd,
   myInitials,
   costLabel,
   costCaption,
@@ -193,7 +173,6 @@ function SquadCard({
   readonly squad: Squad;
   readonly dash: DashboardSquad | undefined;
   readonly ownerName: string;
-  readonly canAdd: boolean;
   readonly myInitials: string;
   readonly costLabel?: string;
   readonly costCaption: string;
@@ -201,54 +180,47 @@ function SquadCard({
   const summary = squadSummary(dash);
   const mission = (squad.mission ?? "").trim();
   return (
-    <article className="squad-directory-item">
-      <Link href={`/squads/${squad.id}`} className="squad-card" prefetch={false}>
-        <span className="squad-card-head">
-          <span className="squad-card-mark" aria-hidden="true">
-            <IconSquadTeam size={26} />
+    <Link href={`/squads/${squad.id}`} className="squad-card" prefetch={false}>
+      <span className="squad-card-head">
+        <span className="squad-card-mark" aria-hidden="true">
+          <IconSquadTeam size={26} />
+        </span>
+        <span className="squad-card-id">
+          <span className="squad-card-name" title={squad.name}>
+            {squad.name}
           </span>
-          <span className="squad-card-id">
-            <span className="squad-card-name" title={squad.name}>
-              {squad.name}
+          <span className="squad-card-owner">
+            <span className="squad-card-owner-avatar" aria-hidden="true">
+              {ownerName === "you" ? myInitials : agentInitials(ownerName)}
             </span>
-            <span className="squad-card-owner">
-              <span className="squad-card-owner-avatar" aria-hidden="true">
-                {ownerName === "you" ? myInitials : agentInitials(ownerName)}
-              </span>
-              Owned by {ownerName}
-            </span>
+            Owned by {ownerName}
           </span>
         </span>
-        <p className={mission ? "squad-card-mission" : "squad-card-mission is-empty"}>
-          {mission || "No mission set"}
-        </p>
-        <span className="squad-card-foot">
-          <span className="squad-card-count">
-            <span className="mono">{summary.agents}</span> {summary.agents === 1 ? "agent" : "agents"}
-          </span>
-          {summary.agents > 0 ? (
-            <span className="squad-card-dots" title={summary.label}>
-              <span className="sr-only">{summary.label}</span>
-              {summary.dots.map((bucket, i) => (
-                // Dots are positional (sorted by bucket); index keys are stable.
-                <span key={`${bucket}-${i}`} className={`squad-card-dot is-${bucket}`} />
-              ))}
-            </span>
-          ) : null}
-          {costLabel ? (
-            <span className="squad-card-cost">
-              <span className="agent-tile-label">{costCaption}</span>
-              <span className="mono">{costLabel}</span>
-            </span>
-          ) : null}
+      </span>
+      <p className={mission ? "squad-card-mission" : "squad-card-mission is-empty"}>
+        {mission || "No mission set"}
+      </p>
+      <span className="squad-card-foot">
+        <span className="squad-card-count">
+          <span className="mono">{summary.agents}</span> {summary.agents === 1 ? "agent" : "agents"}
         </span>
-      </Link>
-      {canAdd && dash && summary.agents === 0 ? (
-        <Link href={`/squads/${squad.id}?newAgent=1`} className="btn squad-first-agent" prefetch={false}>
-          + Add first agent<span className="sr-only"> to {squad.name}</span>
-        </Link>
-      ) : null}
-    </article>
+        {summary.agents > 0 ? (
+          <span className="squad-card-dots" title={summary.label}>
+            <span className="sr-only">{summary.label}</span>
+            {summary.dots.map((bucket, i) => (
+              // Dots are positional (sorted by bucket); index keys are stable.
+              <span key={`${bucket}-${i}`} className={`squad-card-dot is-${bucket}`} />
+            ))}
+          </span>
+        ) : null}
+        {costLabel ? (
+          <span className="squad-card-cost">
+            <span className="agent-tile-label">{costCaption}</span>
+            <span className="mono">{costLabel}</span>
+          </span>
+        ) : null}
+      </span>
+    </Link>
   );
 }
 
@@ -258,7 +230,7 @@ function SquadCreateModal({
   token,
 }: {
   readonly onClose: () => void;
-  readonly onCreated: (squad: Squad) => void;
+  readonly onCreated: () => void;
   readonly token: string;
 }) {
   const [name, setName] = useState("");
@@ -268,7 +240,7 @@ function SquadCreateModal({
   const [error, setError] = useState("");
 
   return (
-    <Modal title="New squad" wider panel onClose={() => { if (!busy) onClose(); }}>
+    <Modal title="New squad" wider onClose={onClose}>
       <ModalForm
         busy={busy}
         error={error}
@@ -279,12 +251,12 @@ function SquadCreateModal({
           setBusy(true);
           setError("");
           try {
-            const created = await apiPost<Squad>("/squads", token, {
+            await apiPost<Squad>("/squads", token, {
               name: name.trim(),
               mission: mission.trim(),
               prompt: prompt.trim(),
             });
-            onCreated(created);
+            onCreated();
           } catch (err) {
             setError(err instanceof Error ? err.message : "create failed");
             setBusy(false);
@@ -296,7 +268,7 @@ function SquadCreateModal({
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. release-team" autoFocus />
         </label>
         <label className="field">
-          <span>Mission <small>(optional)</small></span>
+          <span>Mission</span>
           <textarea value={mission} onChange={(e) => setMission(e.target.value)} placeholder="What this squad is for" />
         </label>
         <PromptTemplatePicker target="squad" currentPrompt={prompt} onApply={(content) => setPrompt(content)} />
@@ -309,7 +281,8 @@ function SquadCreateModal({
             placeholder="Operating instructions for every agent in this squad"
           />
           <small className="field-hint">
-            Shared by all agents in this squad. You can edit this later in squad settings.
+            Optional. Sits between the organization and agent context layers; you can keep editing it later on the
+            squad&rsquo;s Settings tab.
           </small>
         </label>
       </ModalForm>

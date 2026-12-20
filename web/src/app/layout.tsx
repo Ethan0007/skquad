@@ -42,6 +42,10 @@ export default function RootLayout({ children }: { readonly children: React.Reac
         <ThemeProvider>
           <TokenProvider>
             <AttentionProvider>
+              {/* The sign-in check and the shell live here, not in each page,
+                  so they stay mounted across navigation: the sidebar and top
+                  bar do not flash, and the session is not checked again on
+                  every click. Pages render only their content. */}
               <AuthGate>
                 <AppShell>{children}</AppShell>
               </AuthGate>

@@ -6,7 +6,6 @@
 // roles; the shell already requires auth.
 
 import { AboutBanner } from "../../components/AboutBanner";
-import { Loading } from "../../components/Loading";
 import { useApi } from "../../lib/useApi";
 import { buildInfo, versionLabel, versionText } from "../../lib/buildInfo";
 
@@ -19,7 +18,7 @@ type Versions = {
 };
 
 const VERSION_ROWS: readonly { readonly key: keyof Versions; readonly label: string }[] = [
-  { key: "operator", label: "Skquad Kubernetes Operator" },
+  { key: "operator", label: "Platform operator" },
   { key: "web_ui", label: "Skquad UI" },
   { key: "api_server", label: "Skquad API server" },
   { key: "agent_runtime", label: "Skquad Agent Runtime" },
@@ -31,7 +30,7 @@ export default function AboutPage() {
 
   function renderVersions() {
     if (versions.loading) {
-      return <p className="about-muted"><Loading>loading versions…</Loading></p>;
+      return <p className="about-muted">loading versions…</p>;
     }
     if (versions.error) {
       return <p className="about-muted">versions unavailable: {versions.error}</p>;

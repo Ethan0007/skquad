@@ -52,7 +52,6 @@ import {
 } from "../lib/agentMemory";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { EmptyState } from "./EmptyState";
-import { Loading } from "./Loading";
 import { Modal } from "./Modal";
 import { IconSearch, IconTrash } from "./icons";
 import { MemoryTidyUp } from "./MemoryTidyUp";
@@ -312,7 +311,7 @@ function ImportDialog({
         disabled={busy || validationError !== ""}
         onClick={() => void importBatch()}
       >
-        {busy ? <Loading>Adding…</Loading> : `Add ${effectiveItems.length} ${itemNoun}`}
+        {busy ? "Adding…" : `Add ${effectiveItems.length} ${itemNoun}`}
       </button>
     </>
   );
@@ -481,7 +480,7 @@ export function AgentMemoryPanel({
   if (list.error) {
     body = <div className="notice error">Memory unavailable: {list.error}</div>;
   } else if (list.loading && list.data === null) {
-    body = <p className="field-hint"><Loading>Loading memory…</Loading></p>;
+    body = <p className="field-hint">Loading memory…</p>;
   } else if (entries.length === 0) {
     body = (
       <div className="memory-empty">
@@ -535,7 +534,7 @@ export function AgentMemoryPanel({
               disabled={list.loading}
               onClick={() => setLimit((l) => Math.min(l + MEMORY_PAGE, MEMORY_LIST_CAP))}
             >
-              {list.loading ? <Loading>Loading…</Loading> : "Show older memories"}
+              {list.loading ? "Loading…" : "Show older memories"}
             </button>
           </div>
         ) : null}

@@ -9,9 +9,9 @@ import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ConfirmDialog } from "../../../../components/ConfirmDialog";
 import { EmptyState } from "../../../../components/EmptyState";
-import { Loading } from "../../../../components/Loading";
 import { SquadContextSection } from "../../../../components/SquadContextSection";
 import { SquadAccessGrantsPanel } from "../../../../components/SquadAccessGrantsPanel";
+import { SquadHostsSection } from "../../../../components/SquadHostsSection";
 import { SettingsNav, SettingsSaveBar, SettingsSection, UnitInput, type SettingsNavSection } from "../../../../components/SettingsLayout";
 import { useApi } from "../../../../lib/useApi";
 import { useAuth } from "../../../../lib/auth";
@@ -94,9 +94,7 @@ export default function SquadSettingsPage() {
       {/* S-416: the squad header (name, tabs) comes from AppShell. The
           page is laid out like agent Settings: an index on the left,
           titled sections of cards on the right. */}
-      {squads.loading && !squads.data ? (
-        <Loading block>Loading squad settings…</Loading>
-      ) : !squad ? (
+      {!squad && !squads.loading ? (
         <EmptyState title="Squad not found" hint="It may have been removed." />
       ) : null}
 
@@ -118,6 +116,21 @@ export default function SquadSettingsPage() {
               >
                 <div className="settings-card settings-card-pad settings-embedded">
                   <SquadAccessGrantsPanel squadId={squadId} agents={agents.data ?? []} />
+                </div>
+              </SettingsSection>
+            ) : null}
+
+            {/* ADR-0029: the public hosts the squad's agents may reach.
+                The owner edits; a platform admin reads (GET is owner or
+                admin, PUT owner-only). */}
+            {canManage && token ? (
+              <SettingsSection
+                id="squad-internet"
+                title="Internet access"
+                hint="Public hosts the squad's agents may reach."
+              >
+                <div className="settings-card settings-card-pad settings-embedded">
+                  <SquadHostsSection squadId={squadId} token={token} readOnly={!isOwner} />
                 </div>
               </SettingsSection>
             ) : null}
@@ -161,9 +174,6 @@ function BoardPolicyPanel({
   if (!canManage) {
     return <output className="notice">Only the squad owner can view and edit board policy.</output>;
   }
-  if (policy.loading && !policy.data) {
-    return <Loading>Loading board policy…</Loading>;
-  }
   return (
     <>
       {policy.error ? (
@@ -200,6 +210,7 @@ function squadSettingsSections(canManage: boolean, isOwner: boolean): SettingsNa
         ]
       : []),
     ...(isOwner ? [{ id: "squad-access", label: "Access grants" }] : []),
+    ...(canManage ? [{ id: "squad-internet", label: "Internet access" }] : []),
     { id: "squad-context", label: "Squad context" },
     { id: "squad-danger", label: "Danger zone", danger: true },
   ];

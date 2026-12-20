@@ -2,15 +2,12 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Suspense, useState, useRef, type DragEvent } from "react";
+import { useState, useRef, type DragEvent } from "react";
 import { EmptyState } from "../../../../components/EmptyState";
-import { Loading } from "../../../../components/Loading";
 import { Modal, ModalForm } from "../../../../components/Modal";
 import { StatusChip } from "../../../../components/StatusChip";
 import { useApi } from "../../../../lib/useApi";
-import { useCreationPanel } from "../../../../lib/useCreationPanel";
 import { useAuth } from "../../../../lib/auth";
-import { assigneeOption } from "../../../../lib/agentLlm";
 import { apiPatch, apiPost, apiUploadImage, type Agent, type BoardPayload, type Squad, type Task, type TaskStatus } from "../../../../lib/api";
 import { validateImageFile } from "../../../../lib/uploads";
 import { formatRelativeTime, leaseState } from "../../../../lib/format";
@@ -58,22 +55,13 @@ export function orderedTasksFor(status: TaskStatus, tasks: Task[], columnOrder: 
 }
 
 export default function SquadBoardPage() {
-  return (
-    <Suspense fallback={<Loading block>Loading board…</Loading>}>
-      <BoardContent />
-    </Suspense>
-  );
-}
-
-function BoardContent() {
   const params = useParams<{ id: string }>();
   const squadId = String(params?.id ?? "");
   const { token } = useAuth();
   const squads = useApi<Squad[]>("/squads");
   const board = useApi<BoardPayload>(`/squads/${squadId}/board`, 15000);
   const agents = useApi<Agent[]>(`/squads/${squadId}/agents`, 30000);
-  const taskPanel = useCreationPanel("assign");
-  const [addingTo, setAddingTo] = useState<TaskStatus>("todo");
+  const [addingTo, setAddingTo] = useState<TaskStatus | null>(null);
   const [configuring, setConfiguring] = useState(false);
   const [dragOver, setDragOver] = useState<TaskStatus | null>(null);
   // S-304: intra-column drag reordering. The card currently being
@@ -90,11 +78,6 @@ function BoardContent() {
   const columns = visibleColumns(boardColumnsFromOperatingModel(squad?.operating_model));
   const agentName = (id?: string) =>
     agentItems.find((a) => a.id === id)?.name ?? (id ? id.slice(0, 8) : "unassigned");
-
-  function addTask(status: TaskStatus) {
-    setAddingTo(status);
-    taskPanel.show();
-  }
 
   async function moveTask(taskId: string, status: TaskStatus) {
     await apiPost(`/tasks/${taskId}/move`, token, { status });
@@ -174,21 +157,19 @@ function BoardContent() {
           <button type="button" className="btn btn-sm" onClick={() => setConfiguring(true)} disabled={!squad}>
             Configure columns
           </button>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => addTask("todo")}>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => setAddingTo("todo")}>
             + Add task
           </button>
         </div>
       </div>
       {board.error ? <div className="notice error">{board.error}</div> : null}
       {orderError ? <div className="notice error">{orderError}</div> : null}
-      {board.loading && !board.data ? (
-        <Loading block>Loading board…</Loading>
-      ) : tasks.length === 0 ? (
+      {!board.loading && tasks.length === 0 ? (
         <EmptyState
           title="The board is empty"
           hint="Add a task and assign it to an agent — the squad wakes up from there."
           action={
-            <button type="button" className="btn btn-primary" onClick={() => addTask("todo")}>
+            <button type="button" className="btn btn-primary" onClick={() => setAddingTo("todo")}>
               + Add the first task
             </button>
           }
@@ -220,7 +201,7 @@ function BoardContent() {
                   <button
                     type="button"
                     className="btn btn-sm"
-                    onClick={() => addTask(col.status)}
+                    onClick={() => setAddingTo(col.status)}
                     title={`Add task to ${col.label}`}
                   >
                     +
@@ -323,17 +304,16 @@ function BoardContent() {
         </div>
       )}
 
-      {taskPanel.open && (!taskPanel.value || !agents.loading) ? (
+      {addingTo ? (
         <TaskCreateModal
           columnLabel={columns.find((c) => c.status === addingTo)?.label ?? addingTo}
           agents={agentItems}
-          initialAssignee={taskPanel.value ?? undefined}
           squadId={squadId}
           token={token}
           targetStatus={addingTo}
-          onClose={taskPanel.close}
+          onClose={() => setAddingTo(null)}
           onCreated={() => {
-            taskPanel.close();
+            setAddingTo(null);
             board.refresh();
           }}
         />
@@ -363,7 +343,6 @@ function BoardContent() {
 export function TaskCreateModal({
   columnLabel,
   agents,
-  initialAssignee,
   squadId,
   token,
   targetStatus,
@@ -372,7 +351,6 @@ export function TaskCreateModal({
 }: {
   readonly columnLabel: string;
   readonly agents: Agent[];
-  readonly initialAssignee?: string;
   readonly squadId: string;
   readonly token: string;
   readonly targetStatus: TaskStatus;
@@ -381,12 +359,7 @@ export function TaskCreateModal({
 }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  // The new agent may arrive after a cached list. A manual choice, even
-  // "unassigned", takes precedence over the shortcut on every refresh.
-  const [selectedAssignee, setAssignee] = useState<string>();
-  const requested = selectedAssignee ?? initialAssignee;
-  const agentOptions = agents.filter((agent) => agent.squad_id === squadId).map(assigneeOption);
-  const assignee = agentOptions.find((option) => option.value === requested && !option.disabled)?.value ?? "";
+  const [assignee, setAssignee] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -442,12 +415,9 @@ export function TaskCreateModal({
           <Select
             value={assignee}
             onChange={setAssignee}
-            options={[{ value: "", label: "— unassigned —" }, ...agentOptions]}
+            options={[{ value: "", label: "— unassigned —" }, ...agents.map((a) => ({ value: a.id, label: a.name }))]}
           />
-          {agentOptions.length === 0 ? <span className="field-hint">No agents in this squad yet.</span> : null}
-          {!assignee && agentOptions.some((option) => option.disabled) ? (
-            <span className="field-hint">You can leave this task unassigned while you finish AI setup in Agents.</span>
-          ) : null}
+          {agents.length === 0 ? <span className="field-hint">No agents in this squad yet.</span> : null}
         </label>
         {/* S-235: attach an image at creation time. Thread messages need
             a recipient, so the control unlocks with an assignee. */}
@@ -581,7 +551,7 @@ function ColumnConfigModal({
             }
           }}
         >
-          {busy ? <Loading>Saving…</Loading> : "Save columns"}
+          {busy ? "Saving…" : "Save columns"}
         </button>
       </div>
     </Modal>

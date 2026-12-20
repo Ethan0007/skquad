@@ -55,7 +55,7 @@ function seed() {
     updated_at: new Date().toISOString(),
   };
   apiData["/squads/s1/agents"] = [
-    { id: BOB_ID, squad_id: "s1", name: "Bob", ai_model_id: "m1", identity_id: "identity" },
+    { id: BOB_ID, squad_id: "s1", name: "Bob" },
     { id: GHOST_AGENT_ID, squad_id: "s1", name: "Ghost" },
   ];
   apiData["/tasks/t1/messages"] = [
@@ -190,13 +190,6 @@ describe("collapsible sections (requirement 4)", () => {
 });
 
 describe("agent chat button (requirement 5)", () => {
-  it("explains why an agent cannot take a reassignment until setup is complete", () => {
-    render(<TaskDetailPage />);
-    fireEvent.click(screen.getByRole("combobox", { name: /Reassign/ }));
-    expect(screen.getByRole("option", { name: "Ghost · Setup needed" })).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByRole("option", { name: "Bob" })).not.toHaveAttribute("aria-disabled");
-  });
-
   it("lives in the lease/assignee row and is labelled 'Talk to Bob'", () => {
     render(<TaskDetailPage />);
     const talk = screen.getByRole("link", { name: "Talk to Bob" });

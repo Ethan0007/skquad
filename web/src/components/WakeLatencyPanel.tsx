@@ -7,7 +7,6 @@
 // load only (no polling) with a manual refresh affordance. The endpoint
 // is owner/admin-only, so a 403 degrades to a quiet note.
 
-import { Loading } from "./Loading";
 import { EmptyState } from "./EmptyState";
 import { useApi } from "../lib/useApi";
 import { formatRelativeTime } from "../lib/format";
@@ -23,7 +22,7 @@ function WakePlaceholder({ loading, failed }: { readonly loading: boolean; reado
   if (loading || failed) {
     return (
       <p className="entity-meta" style={{ margin: 0 }}>
-        {loading ? <Loading>Loading…</Loading> : "Wake latency unavailable — owner and platform admins only."}
+        {loading ? "Loading…" : "Wake latency unavailable — owner and platform admins only."}
       </p>
     );
   }

@@ -17,7 +17,6 @@
 // so repeated bubbles with the same source render once.
 
 import { memo, useEffect, useId, useState } from "react";
-import { Loading } from "./Loading";
 
 type State =
   | { kind: "pending" }
@@ -117,5 +116,5 @@ export const MermaidDiagram = memo(function MermaidDiagram({
     );
   }
 
-  return <div className="mermaid-diagram mermaid-pending"><Loading>Rendering diagram…</Loading></div>;
+  return <div className="mermaid-diagram mermaid-pending">Rendering diagram…</div>;
 });

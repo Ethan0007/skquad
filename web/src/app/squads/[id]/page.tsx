@@ -2,24 +2,34 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { useState } from "react";
 import { ActivityFeed } from "../../../components/ActivityFeed";
-import { SquadAgentCreation } from "../../../components/SquadAgentCreation";
 import { parseAuditPage } from "../../../lib/auditView";
+import { AgentFormModal } from "../../../components/AgentForm";
 import { AgentTilesGrid } from "../../../components/AgentTiles";
 import { Collapsible } from "../../../components/Collapsible";
-import { Loading } from "../../../components/Loading";
 import { MetricTile } from "../../../components/MetricTile";
 import { StatusChip } from "../../../components/StatusChip";
 import { WakeLatencyPanel } from "../../../components/WakeLatencyPanel";
 import { useApi } from "../../../lib/useApi";
+import { useAuth } from "../../../lib/auth";
+import { apiPost } from "../../../lib/api";
 import { formatCost, formatRelativeTime, leaseState } from "../../../lib/format";
 import { workInFlight } from "../../../lib/squadStats";
-import "../squads.css";
+import type { AIModel } from "../../../lib/aimodels";
+import { parseAgentFlavors, type AgentFlavorsPayload } from "../../../lib/agentFlavors";
 import type { Agent, BoardPayload, MeteringSummary, AuditEntry } from "../../../lib/api";
 
 export default function SquadCockpitPage() {
   const params = useParams<{ id: string }>();
   const squadId = String(params?.id ?? "");
+  const { token } = useAuth();
+  // S-211: the new-agent dialog now lives on Overview (the Agents tab is gone).
+  const [creating, setCreating] = useState(false);
+  const myModels = useApi<AIModel[]>("/models/me", 60000);
+  // S-476: the create dialog offers the deployment's flavors, as the
+  // squad Agents page does (it showed only "Base" here).
+  const flavors = useApi<AgentFlavorsPayload>(creating ? "/agent-flavors" : "");
   const agents = useApi<Agent[]>(`/squads/${squadId}/agents`, 15000);
   const board = useApi<BoardPayload>(`/squads/${squadId}/board`, 15000);
   const metering = useApi<MeteringSummary>(`/squads/${squadId}/metering`, 30000);
@@ -29,7 +39,6 @@ export default function SquadCockpitPage() {
 
   const agentItems = agents.data || [];
   const tasks = board.data?.tasks || [];
-  const empty = !!agents.data && !agentItems.length;
   const running = tasks.filter((task) => leaseState(task) === "running");
   const stalled = tasks.filter((task) => leaseState(task) === "stalled");
   const wip = workInFlight(tasks);
@@ -52,30 +61,26 @@ export default function SquadCockpitPage() {
   return (
     <>
       {/* S-416: the squad header (name, tabs) comes from AppShell. */}
-      {(agents.loading && !agents.data) || (board.loading && !board.data) ? (
-        <Loading block>Loading squad overview…</Loading>
-      ) : !empty || tasks.length > 0 ? (
-        <div className="metric-grid squad-metrics">
-          <MetricTile
-            label="Agents"
-            value={agentItems.length}
-            sub={`${busyAgents.length} busy · ${agentItems.length - busyAgents.length - errorAgents.length} idle${agentErrSuffix}`}
-            attention={errorAgents.length > 0}
-          />
-          <MetricTile
-            label="Work in flight"
-            value={running.length}
-            sub={`${wip.open} open · ${wip.blocked} blocked${stallSuffix}`}
-            attention={stalled.length > 0}
-          />
-          <MetricTile
-            label="Squad spend"
-            value={metering.loading && !metering.data ? <Loading compact label="Loading squad spend…" /> : formatCost(metering.data)}
-            sub={metering.error ? "owner and platform admins only" : "lifetime"}
-          />
-          <MetricTile label="Tasks done" value={done.length} sub={`of ${tasks.length} total`} />
-        </div>
-      ) : null}
+      <div className="metric-grid">
+        <MetricTile
+          label="Agents"
+          value={agentItems.length}
+          sub={`${busyAgents.length} busy · ${agentItems.length - busyAgents.length - errorAgents.length} idle${agentErrSuffix}`}
+          attention={errorAgents.length > 0}
+        />
+        <MetricTile
+          label="Work in flight"
+          value={running.length}
+          sub={`${wip.open} open · ${wip.blocked} blocked${stallSuffix}`}
+          attention={stalled.length > 0}
+        />
+        <MetricTile
+          label="Squad spend"
+          value={metering.loading ? "…" : formatCost(metering.data)}
+          sub={metering.error ? "owner and platform admins only" : "lifetime"}
+        />
+        <MetricTile label="Tasks done" value={done.length} sub={`of ${tasks.length} total`} />
+      </div>
 
       {/* S-170: the "Live runs" section was removed. It only ever
           tracked board-task leases — chat turns never create task
@@ -111,32 +116,52 @@ export default function SquadCockpitPage() {
       ) : null}
 
       <section style={{ marginTop: "var(--space-5)" }}>
-        <SquadAgentCreation squadId={squadId} empty={empty} onCreated={agents.refresh} />
-        {agents.error ? <div className="notice error">{agents.error}</div> : null}
-        {agentItems.length > 0 && <AgentTilesGrid agents={agentItems} />}
+        <div className="section-head">
+          <h2>Agents</h2>
+          {/* S-211: "Manage agents" is gone — the Agents tab was folded
+              into Overview, so the create-agent affordance moved here. */}
+          {/* S-243: sized like the "+ New squad" button on the Squads
+              list page (btn btn-primary, no btn-sm). */}
+          <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
+            + New agent
+          </button>
+        </div>
+        <AgentTilesGrid agents={agentItems} />
       </section>
 
       {/* S-354: wake-latency SLO surface (owner/admin data; the panel
           degrades to a quiet note for other members). */}
-      {!empty && !agents.loading && <WakeLatencyPanel squadId={squadId} agentName={agentName} />}
+      <WakeLatencyPanel squadId={squadId} agentName={agentName} />
 
       <Collapsible id="squad-recent-activity" title="Recent activity">
-        {audit.loading && !audit.data ? (
-          <Loading>Loading recent activity…</Loading>
-        ) : (
-          <ActivityFeed
-            squadId={squadId}
-            entries={parseAuditPage(audit.data).entries}
-            emptyTitle="No recorded activity yet"
-            emptyHint="Actions on tasks, agents and grants show up here as they happen."
-            max={15}
-            nameFor={(entry: AuditEntry) => rosterName(entry, agentItems)}
-          />
-        )}
+        <ActivityFeed
+          squadId={squadId}
+          entries={parseAuditPage(audit.data).entries}
+          emptyTitle="No recorded activity yet"
+          emptyHint="Actions on tasks, agents and grants show up here as they happen."
+          max={15}
+          nameFor={(entry: AuditEntry) => rosterName(entry, agentItems)}
+        />
       </Collapsible>
 
       {/* S-304: the Danger zone moved from the Overview tab to the
           Settings tab, where destructive squad actions live. */}
+
+      {creating ? (
+        <AgentFormModal
+          title="New agent"
+          submitLabel="Create agent"
+          models={myModels.data ?? []}
+          modelsLoading={myModels.loading}
+          flavors={parseAgentFlavors(flavors.data)}
+          onClose={() => setCreating(false)}
+          onSubmit={async (values) => {
+            await apiPost<Agent>(`/squads/${squadId}/agents`, token, values);
+            setCreating(false);
+            agents.refresh();
+          }}
+        />
+      ) : null}
     </>
   );
 }

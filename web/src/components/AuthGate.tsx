@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../lib/auth";
 import { Loading } from "./Loading";
-import styles from "./AuthGate.module.css";
 
 // Gate every page on an authenticated principal.
 //
@@ -11,9 +10,8 @@ import styles from "./AuthGate.module.css";
 // plus a break-glass admin form when the control-plane advertises it is enabled.
 // Token mode (dev) keeps the paste-a-token gate.
 export function AuthGate({ children }: { readonly children: ReactNode }) {
-  const { token, user, loading, error, mode, localAdmin, setToken } = useAuth();
+  const { token, user, loading, error, mode, setToken } = useAuth();
   const [draft, setDraft] = useState("");
-  const [showToken, setShowToken] = useState(false);
 
   const authed = mode === "oidc" ? !!user : !!token && !error;
 
@@ -33,53 +31,33 @@ export function AuthGate({ children }: { readonly children: ReactNode }) {
     return <LoginChooser />;
   }
 
-  // The marker keeps the existing token-mode UI and caches working. The
-  // control plane still determines and verifies the actual user via /auth/me.
-  const useLocal = localAdmin && !showToken;
   return (
     <div className="auth-gate">
-      <div className={`card auth-card ${styles.panel}`}>
-        <div className={styles.mark} aria-hidden="true" />
-        <h1>{useLocal ? "Welcome to Skquad" : "Sign in to Skquad"}</h1>
-        <p>
-          {useLocal
-            ? "This local development workspace gives you administrator access without a token."
-            : "Enter your Skquad API token to open your workspace."}
+      <div className="card auth-card">
+        <h1 style={{ margin: "0 0 var(--space-2)", fontSize: "var(--text-xl)" }}>Sign in to Skquad</h1>
+        <p style={{ color: "var(--ink-muted)", marginTop: 0 }}>
+          Paste your Skquad API token. The v2 UI talks to the same control-plane API as v1.
         </p>
-        {useLocal ? (
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => token === "local-dev" ? window.location.reload() : setToken("local-dev")}
-          >
-            Continue as local administrator
+        <form
+          onSubmit={(event: FormEvent) => {
+            event.preventDefault();
+            setToken(draft.trim());
+          }}
+          style={{ display: "flex", gap: "var(--space-2)" }}
+        >
+          <input
+            type="password"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder="skquad API token"
+            style={{ flex: 1 }}
+            autoFocus
+          />
+          <button type="submit" className="btn btn-primary">
+            Sign in
           </button>
-        ) : (
-          <form
-            onSubmit={(event: FormEvent) => {
-              event.preventDefault();
-              setToken(draft.trim());
-            }}
-          >
-            <input
-              type="password"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              placeholder="skquad API token"
-              aria-label="Skquad API token"
-              autoFocus
-            />
-            <button type="submit" className="btn btn-primary" disabled={!draft.trim()}>
-              Sign in
-            </button>
-          </form>
-        )}
-        {localAdmin ? (
-          <button type="button" className="btn" onClick={() => setShowToken(!showToken)}>
-            {showToken ? "Back to local sign-in" : "Use an API token"}
-          </button>
-        ) : null}
-        {error ? <div className="notice error" role="alert">{error}</div> : null}
+        </form>
+        {error ? <div className="notice error" style={{ marginTop: "var(--space-3)" }}>{error}</div> : null}
       </div>
     </div>
   );
@@ -193,7 +171,7 @@ function LoginChooser() {
                 </label>
                 <div style={{ display: "flex", gap: "var(--space-2)" }}>
                   <button type="submit" className="btn btn-primary" disabled={busy || !username || !password}>
-                    {busy ? <Loading>Signing in…</Loading> : "Sign in as break-glass"}
+                    {busy ? "Signing in…" : "Sign in as break-glass"}
                   </button>
                   <button
                     type="button"

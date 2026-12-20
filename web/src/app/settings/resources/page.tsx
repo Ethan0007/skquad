@@ -11,7 +11,6 @@ import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { DeleteResourceButton } from "../../../components/DeleteResourceButton";
 import { GitResourceModal } from "../../../components/GitResourcePanel";
-import { Loading } from "../../../components/Loading";
 import { McpServerModal } from "../../../components/McpServerModal";
 import { SettingsTabs } from "../../../components/SettingsTabs";
 import { ResourceModal } from "../../../components/ResourceRegistryPanel";
@@ -362,7 +361,6 @@ export default function ResourcesPage() {
   // empty ones are listed compactly at the end.
   const filled = RESOURCE_SECTIONS.filter((s) => errorFor(s) !== "" || (!isLoading(s) && (countFor(s) ?? 0) > 0));
   const empty = RESOURCE_SECTIONS.filter((s) => errorFor(s) === "" && !isLoading(s) && (countFor(s) ?? 0) === 0);
-  const loading = RESOURCE_SECTIONS.some(isLoading);
 
   return (
     <>
@@ -391,7 +389,7 @@ export default function ResourcesPage() {
             return (
               <a key={s.id} href={`#${s.id}`}>
                 <span>{s.label}</span>
-                {n !== null ? <span className="nav-count">{n}</span> : null}
+                <span className="nav-count">{n ?? "…"}</span>
               </a>
             );
           })}
@@ -421,8 +419,7 @@ export default function ResourcesPage() {
               />
             ),
           )}
-          {loading ? <Loading block={filled.length === 0}>Loading resources…</Loading> : null}
-          {filtering && !loading && filled.length === 0 ? (
+          {filtering && filled.length === 0 ? (
             <p className="resource-empty-text">Nothing matches “{query.trim()}”.</p>
           ) : null}
           {filtering ? null : (

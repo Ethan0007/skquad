@@ -32,7 +32,6 @@ import { BarChart } from "../../components/BarChart";
 import { SegmentedToggle } from "../../components/ChartToggles";
 import { DateRangePicker, rangeIsValid, type DateRange } from "../../components/DateRangePicker";
 import { EmptyState } from "../../components/EmptyState";
-import { Loading } from "../../components/Loading";
 import { MetricTile } from "../../components/MetricTile";
 import { AdminBudgetPanel } from "../../components/AdminBudgetPanel";
 import { useAuth } from "../../lib/auth";
@@ -202,7 +201,7 @@ function ResourceMeteringSection({ range }: { readonly range: DateRange }) {
   const most = ranked.reduce((m, r) => Math.max(m, r.calls), 0);
 
   if (metering.loading && !metering.data) {
-    return <Loading>Loading resource usage…</Loading>;
+    return null;
   }
   return (
     <section className="dashboard-section" aria-labelledby="resource-usage-title">
@@ -315,7 +314,7 @@ export default function CostsPage() {
       return isAdmin ? <AdminBudgetPanel token={token} /> : null;
     }
     if (loading && !summary) {
-      return <Loading block hint="Aggregating metering across your squads.">Crunching numbers…</Loading>;
+      return <EmptyState title="Crunching numbers…" hint="Aggregating metering across your squads." />;
     }
     return summary ? (
       <CostTabContent
