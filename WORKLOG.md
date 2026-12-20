@@ -4512,3 +4512,9 @@ D
 - Commands: both chart checks pass; helm template renders the proxy as skquad-http-proxy.
 - Result: PR opened.
 - Next: D7 step 3 (stop publishing skquad-browser-proxy; the workflow change is Sherlock's); ADR-0030 PR 3.
+
+## 2026-12-19 — Readable squads in the Squads directory (#1138)
+
+- Include the squads from the dashboard’s read grants alongside owned squads, keyed by ID. Wait for both responses before showing the empty state.
+- Updated the Squads page and its tests in `web/src/app/squads` and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 src/app/squads/page.jsdom.test.tsx src/app/dashboard/page.jsdom.test.tsx src/lib/directory.test.ts` passed all 63 tests. ESLint on changed files passed with the TypeScript 6 API because typescript-eslint rejects 7.0. `git diff --check` passed.
