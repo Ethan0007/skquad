@@ -4512,3 +4512,9 @@ D
 - Commands: both chart checks pass; helm template renders the proxy as skquad-http-proxy.
 - Result: PR opened.
 - Next: D7 step 3 (stop publishing skquad-browser-proxy; the workflow change is Sherlock's); ADR-0030 PR 3.
+
+## 2026-12-19 — Explain the scope of Delete all in filtered notifications
+
+- Describe hidden read notifications in the confirmation when Unread only is active. Keep the exact count in the unfiltered view. (#1122)
+- Updated `docs/web-app-ux.md`, `app/notifications/page.jsdom.test.tsx`, `app/notifications/page.tsx`.
+- From `web`, `vitest run --maxWorkers=1 src/app/notifications/page.jsdom.test.tsx` passed all 22 tests. `git diff --check` passed.

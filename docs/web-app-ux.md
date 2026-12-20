@@ -41,6 +41,8 @@ The app has a menu on the left and a slim breadcrumb bar on top.
 | Settings | `/settings` | Platform settings and the resource registry (§3.8, §3.9). |
 
 The bell in the top bar opens the user's notifications (`/notifications`).
+**Delete all** also removes read notifications hidden by **Unread only**.
+The confirmation explains this scope when the filter is active.
 The user menu holds About (`/about`: version and build).
 
 The Squads page and the Agents directory share one filter bar:
