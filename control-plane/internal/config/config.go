@@ -35,7 +35,7 @@ const (
 
 // DefaultTokenAuthAudience is the audience console tokens carry when
 // SKQUAD_TOKEN_AUTH_AUDIENCE is unset.
-const DefaultTokenAuthAudience = "skquad-console"
+const DefaultTokenAuthAudience = "skquad-console" // #nosec G101 -- a public audience name, not a credential
 
 // Config holds all control-plane settings.
 type Config struct {
