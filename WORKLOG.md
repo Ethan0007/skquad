@@ -4739,3 +4739,10 @@ D
 - `.leader-badge` in globals.css now uses `background: var(--ink)` and `color: var(--bg)`. Each theme defines both tokens, so the badge follows light and dark mode without extra rules.
 - CSS only; braces balanced. No test checks the colours.
 - Next: PR, review and web deploy by Sherlock.
+
+## 2026-12-19 — Token sign-in mode (ADR-0032)
+
+- Objective: sign in to a cluster install without an identity provider and without an unauthenticated API.
+- Changes: `SKQUAD_AUTH_MODE=token` in the control plane (TokenReview plus a ServiceAccount allow list, reusing the ADR-0021 cache and rate limit; metric `console_tokenreviews_total`); web `/api/v1` forwarder, off unless `SKQUAD_API_FORWARD=true`, and a token command hint on the sign-in form; chart `apiServer.authMode: token`, admin ServiceAccount, `apiServer.tokenAuth.*`, notes; ADR-0032 and docs.
+- Commands: go vet ./... (ok); go test ./... in control-plane on Windows (new tests pass; some httpapi and storage tests that compare timestamps fail there, also on untouched main); web tsc --noEmit (ok), npm test (169 files, 2432 tests pass), npm run build (ok); scripts/check_auth_mode_template.sh (all pass). Web ESLint did not run locally (typescript-eslint rejects the installed TypeScript 7.0). Not installed on a cluster.
+- Result: a new opt-in mode; `oidc` and `dev` behave as before.
