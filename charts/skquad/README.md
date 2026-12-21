@@ -234,10 +234,8 @@ The chart defaults to GHCR images published by the repository workflows:
 - `ghcr.io/skquad-ai/skquad-agent-runtime`
 - `ghcr.io/skquad-ai/skquad-web`
 - `ghcr.io/skquad-ai/skquad-embedder`
-- optional: `skquad-browser-service`, the http-proxy (published as both
-  `skquad-browser-proxy`, the chart default for now, and
-  `skquad-http-proxy`), `skquad-terminal-service` (with `smallstep/step-ca`),
-  `skquad-k8s-mcp`
+- optional: `skquad-browser-service`, `skquad-http-proxy`,
+  `skquad-terminal-service` (with `smallstep/step-ca`), `skquad-k8s-mcp`
 
 An empty `tag` means the chart `appVersion`. A released chart
 (`oci://ghcr.io/skquad-ai/charts/skquad`) carries the exact release there;
@@ -409,6 +407,7 @@ then name it here:
 | Value | Default | Effect |
 | --- | --- | --- |
 | `agent.runtimeClassName` | `""` | RuntimeClass for every agent pod, netpol-guard init container included. Rendered as `SKQUAD_AGENT_RUNTIME_CLASS` on the operator only when set. |
+| `browserService.perAgent.namespace` | `squad` | Where per-agent browser pods run: `squad` (each agent's squad namespace, ADR-0030) or `browser` (`browserService.namespace`). Squad mode needs CPU and memory requests and limits in `browserService.perAgent.resources`, and operator, tool-gateway and control-plane images from 0.2.693 on; older images ignore it and keep browsers in `browserService.namespace`, so chart and images can upgrade in either order. With per-agent mode off the operator always gets `browser`. Any other value fails the render. |
 | `browserService.perAgent.runtimeClassName` | `""` | RuntimeClass for per-agent browser pods, rendered as `SKQUAD_BROWSER_RUNTIME_CLASS` with per-agent mode on. Independent of the agent setting. |
 
 - Empty (the default) adds nothing to the manifests, and agent pods keep

@@ -88,14 +88,15 @@ func TestSquadReconcilerCreatesNamespace(t *testing.T) {
 	if got := namespace.Labels["skquad.io/squad-id"]; got != squad.Spec.SquadID {
 		t.Fatalf("namespace squad label = %q, want %q", got, squad.Spec.SquadID)
 	}
-	// ADR-0030 D5: Pod Security "restricted" is reported, not yet enforced.
-	for _, key := range []string{podSecurityAuditLabel, podSecurityWarnLabel} {
+	// ADR-0030 D5: Pod Security "restricted" is enforced, audited and warned.
+	for _, key := range []string{
+		"pod-security.kubernetes.io/enforce",
+		"pod-security.kubernetes.io/audit",
+		"pod-security.kubernetes.io/warn",
+	} {
 		if got := namespace.Labels[key]; got != podSecurityRestricted {
 			t.Fatalf("namespace label %s = %q, want restricted", key, got)
 		}
-	}
-	if _, ok := namespace.Labels["pod-security.kubernetes.io/enforce"]; ok {
-		t.Fatal("the operator must not enforce Pod Security yet")
 	}
 
 	var serviceAccount corev1.ServiceAccount
@@ -552,5 +553,23 @@ func requireAgentPodSelector(t *testing.T, sel metav1.LabelSelector, policy stri
 	t.Helper()
 	if len(sel.MatchExpressions) != 0 || len(sel.MatchLabels) != 1 || sel.MatchLabels[agentPodNameLabel] != agentPodName {
 		t.Fatalf("%s pod selector = %#v, want only %s=%s", policy, sel, agentPodNameLabel, agentPodName)
+	}
+}
+
+// The control plane derives the same namespace for the gateway's policy
+// snapshot (control-plane squadWorkloadNamespace, pinned with the same cases
+// in TestSquadWorkloadNamespaceFollowsOperator). A drift would send the
+// gateway to the wrong namespace when browsers run in squad namespaces.
+func TestSquadNamespaceMatchesControlPlane(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ id, namespace, want string }{
+		{"s1", "team-a", "team-a"},
+		{"s1", "", "squad-s1"},
+		{"22222222-2222-2222-2222-222222222222", "", "squad-22222222-2222-2222-2222-222222222222"},
+	} {
+		squad := &skquadv1.Squad{Spec: skquadv1.SquadSpec{SquadID: c.id, Namespace: c.namespace}}
+		if got := SquadNamespace(squad); got != c.want {
+			t.Fatalf("SquadNamespace(%q, %q) = %q, want %q", c.id, c.namespace, got, c.want)
+		}
 	}
 }
