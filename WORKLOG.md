@@ -4734,6 +4734,12 @@ D
   - agent-runtime: 1,001 tests pass. The 2 ShutdownDrainTest errors need fastapi, which is not installed locally.
 - Next: PR, CI, review by Sherlock.
 
+## 2026-12-21 11:22 ACDT — Leader badge in ink, not accent (Claude Code)
+- Ross asked for the Leader badge to be black in light mode and white in dark mode, instead of the orange accent.
+- `.leader-badge` in globals.css now uses `background: var(--ink)` and `color: var(--bg)`. Each theme defines both tokens, so the badge follows light and dark mode without extra rules.
+- CSS only; braces balanced. No test checks the colours.
+- Next: PR, review and web deploy by Sherlock.
+
 ## 2026-12-19 — Token sign-in mode (ADR-0032)
 
 - Objective: sign in to a cluster install without an identity provider and without an unauthenticated API.
