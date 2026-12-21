@@ -4740,3 +4740,36 @@ D
 - Updated the control-plane dead-letter filter docs, memory and Postgres stores, shared window tests, web diagnostics helpers and tests, and the API and web UX docs.
 - Focused `go test -p 2` storage and HTTP tests and `go vet -p 2 ./...` passed. The standard Postgres fixture skipped without a test URL. The four storage cases also passed against an isolated PostgreSQL 17 messages table. All 22 failures in a Windows `go test -p 2 ./...` run reproduced on the unchanged control plane.
 - In `web`, `npm test -- --maxWorkers=1 src/lib/diagnostics.test.ts src/components/DiagnosticsPanel.jsdom.test.tsx src/lib/inbox.test.ts` passed all 27 tests. ESLint passed using the TypeScript 6 API because typescript-eslint rejects 7.0.
+
+## 2026-12-21 11:22 ACDT — Leader badge in ink, not accent (Claude Code)
+- Ross asked for the Leader badge to be black in light mode and white in dark mode, instead of the orange accent.
+- `.leader-badge` in globals.css now uses `background: var(--ink)` and `color: var(--bg)`. Each theme defines both tokens, so the badge follows light and dark mode without extra rules.
+- CSS only; braces balanced. No test checks the colours.
+- Next: PR, review and web deploy by Sherlock.
+
+## 2026-12-19 — Token sign-in mode (ADR-0032)
+
+- Objective: sign in to a cluster install without an identity provider and without an unauthenticated API.
+- Changes: `SKQUAD_AUTH_MODE=token` in the control plane (TokenReview plus a ServiceAccount allow list, reusing the ADR-0021 cache and rate limit; metric `console_tokenreviews_total`); web `/api/v1` forwarder, off unless `SKQUAD_API_FORWARD=true`, and a token command hint on the sign-in form; chart `apiServer.authMode: token`, admin ServiceAccount, `apiServer.tokenAuth.*`, notes; ADR-0032 and docs.
+- Commands: go vet ./... (ok); go test ./... in control-plane on Windows (new tests pass; some httpapi and storage tests that compare timestamps fail there, also on untouched main); web tsc --noEmit (ok), npm test (169 files, 2432 tests pass), npm run build (ok); scripts/check_auth_mode_template.sh (all pass). Web ESLint did not run locally (typescript-eslint rejects the installed TypeScript 7.0). Not installed on a cluster.
+- Result: a new opt-in mode; `oidc` and `dev` behave as before.
+
+## 2026-12-21 12:53 ACDT — Squad Overview tiles show the agents' tasks (Claude Code)
+- Ross reported that the squad page said "No tasks yet" for agents that were working on tasks.
+- Cause: the tiles read `current_task`/`last_task`, which only `GET /dashboard` sends. The squad page uses `GET /squads/{id}/agents`, which has never sent them. The page test hid it by putting the fields in its agents mock.
+- Fix: `web/src/lib/agentTasks.ts` fills both from the board the page already loads, with the dashboard's picks. No API change and no extra request. Until the board is read, the tile leaves the line empty.
+- Commands: vitest (175 files, 2,502 tests pass, branches 91.23%); tsc clean; complexity clean.
+- Next: PR, review and web deploy by Sherlock.
+
+## 2026-12-21 13:36 ACDT — S-502 Sonar: ambiguous spacing in AuthGate
+- Objective: clear the 1 open SonarQube issue on main 090c0c20 (typescript:S6772, quality gate ERROR).
+- Files changed: web/src/components/AuthGate.tsx (+test). The token hint has an explicit `{" "}` between "Create a token with:" and the command. JSX dropped the line break there, so the text had no space. The command is `display: block`, so the page looks the same; only the text content gains the space. The test now checks the full sentence and the code element.
+- Commands:
+  - web: sonarjs eslint, `npx tsc --noEmit`, `npx vitest run`.
+  - control-plane and operator: `go vet ./...`, `go test ./...`, gocognit.
+  - agent-runtime unittest.
+- Result:
+  - web: tsc clean; 175 files and 2,502 tests pass. eslint reports only the `FormEvent` deprecations on lines this change does not touch.
+  - Go: vet and tests pass.
+  - agent-runtime: the only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally).
+- Next: PR, CI, review by Sherlock.
