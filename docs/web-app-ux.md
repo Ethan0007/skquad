@@ -367,6 +367,28 @@ page, and `/settings/resources…` redirects to the same location under
   save bar applies these changes.
 
 Identity provider settings are set at install time through Helm values.
+- **Organization** — the organization prompt, the top layer of the layered
+  prompt ([ADR-0011](adr/0011-layered-prompt-system.md)).
+- **Templates** — prompt templates.
+- **Diagnostics** — undelivered messages between
+  agents. Counters (undelivered, last 24 hours, agents affected, top cause),
+  a cause breakdown that filters the list (each cause, such as "Provider
+  rejected the API key", carries a hint), filters by text, squad, agent,
+  message type and age, and a table with names, a plain cause over the raw
+  reason (expandable), tries, and Replay / Delete singly or in bulk.
+  The last-day count and time filters use the final failure time, falling
+  back to creation time for messages without a recorded failure time.
+  With nothing undelivered it says so.
+- **Notifications** — the per-user bell alerts, grouped as Tasks, Agents and
+  Budgets, one switch per alert, saved through the shared save bar.
+- **Platform** — Scaling (agents sleep after so many minutes without
+  activity), the embedder runtime, agent CPU and memory (requests and
+  limits), how long approval requests wait for an answer before they
+  expire (1 to 720 hours, 48 by default), and gateway convergence
+  ("Reconcile gateway models").
+
+Role is the only per-user control. Identity provider settings are set at
+install time (Helm values), not in the app.
 
 ### 3.9 Resources
 
