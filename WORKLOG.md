@@ -4739,6 +4739,12 @@ D
 - Put current squad work beside daily usage and keep quiet health checks expandable. Keep actionable issues visible and reflow the dashboard on smaller screens.
 - Updated the dashboard page, CurrentActivity, PlatformHealth, BarChart, related rules in globals.css, focused tests and web-app-ux §3.1.
 - Ran the dashboard, health and chart Vitest suites (63 tests passed), TypeScript and targeted ESLint with the TypeScript 6 compatibility adapter. Checked squad switching, layout and both themes with desktop and phone Playwright fixtures.
+## 2026-12-19 — Diagnostics failure windows (#1139)
+
+- Use final failure time for the inclusive dead-letter filters and newest-first ordering before the limit. Fall back to creation for older rows. The last-day count shares the filter’s minute boundary.
+- Updated the control-plane dead-letter filter docs, memory and Postgres stores, shared window tests, web diagnostics helpers and tests, and the API and web UX docs.
+- Focused `go test -p 2` storage and HTTP tests and `go vet -p 2 ./...` passed. The standard Postgres fixture skipped without a test URL. The four storage cases also passed against an isolated PostgreSQL 17 messages table. All 22 failures in a Windows `go test -p 2 ./...` run reproduced on the unchanged control plane.
+- In `web`, `npm test -- --maxWorkers=1 src/lib/diagnostics.test.ts src/components/DiagnosticsPanel.jsdom.test.tsx src/lib/inbox.test.ts` passed all 27 tests. ESLint passed using the TypeScript 6 API because typescript-eslint rejects 7.0.
 
 ## 2026-12-21 11:22 ACDT — Leader badge in ink, not accent (Claude Code)
 - Ross asked for the Leader badge to be black in light mode and white in dark mode, instead of the orange accent.
@@ -4772,3 +4778,52 @@ D
   - Go: vet and tests pass.
   - agent-runtime: the only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally).
 - Next: PR, CI, review by Sherlock.
+
+## 2026-12-21 12:01 ACDT — S-501: land external PR #1114 and add its threat-model entry (Claude Code)
+- Objective: merge the token sign-in mode (ADR-0032, #1114) at Ross's request, and add the threat-model entry its review asked for.
+- Files changed: docs/security-threat-model.md (T18 and the traceability row). PR #1186 landed #1114: its commit unchanged, merges of main (WORKLOG conflicts only) and a `#nosec G101` note on the public audience name (gosec does not run on fork PRs).
+- Commands: on the merged code, go vet, control-plane tests, chart checks, web tsc and vitest (2494 pass), gosec on config and httpapi; chart RBAC read to confirm no component may create ServiceAccount tokens; internal names; docs freshness.
+- Result: PR opened for the threat-model entry; not merged. Token mode is opt-in: installs on `oidc` render nothing new.
+- Next: review; deploy #1186 with the next image build.
+
+## 2026-12-23 01:17 ACDT — S-504 Agent-to-agent messages name their sender (#1191) (Claude Code)
+- Objective: fix #1191. When Bob messaged Albert with `send_message`, Albert's thread showed the message under "Albert", and Albert's model took it for the owner's unless Bob wrote "Bob here".
+- Cause: the web chat row named every agent-authored message after the page's agent and ignored `from_display`. The runtime labeled a squad mate's message with the sender's ID only (the roster in the prompt has names, no IDs), and replayed earlier squad-mate messages in history as `assistant` turns, i.e. as the agent's own words. `chat.ts` also counted a squad mate's message as this agent's reply, so a consult answer carrying the user's thread id could release the composer early.
+- Files changed: agent-runtime/skquad_runtime/runtime.py (+tests): `from_agent` and `message_type` on the inbox label, a roster note saying such messages come from that squad mate, history roles by sender. web/src/lib/chat.ts (+tests): `isOwnAgentMessage` (agent reply addressed to itself), `isSquadMateMessage`, `agentSenderName`; queue, answer order and context size use own replies only. Agent page chat row shows the sender's name (+jsdom test). docs/collaboration-messaging.md.
+- Commands: agent-runtime unittest (1006 tests; only the 2 ShutdownDrainTest tests error, fastapi not installed locally); web `npx vitest run` (175 files, 2,507 tests pass), `npx tsc --noEmit` clean. New tests fail on the old code.
+- Result: PR for review. Runtime and web change independently; no API or chart change.
+- Next: review and deploy (agent-runtime image and web) by Sherlock.
+
+## 2026-12-23 02:32 ACDT — S-441 Image scan: ignore npm's bundled http-cache-semantics in agent-full (Claude Code)
+- Objective: Image scan has failed on main since 2026-12-22 14:07 UTC (runs 51077790765, 51080451871, 51098166715). The only finding is in skquad-agent-full: GHSA-f27v-pv5m-c5g6 (CVE-2026-93750, High, fixed in 4.3.0) in http-cache-semantics 4.2.0 under /usr/local/lib/node_modules/npm/. The advisory dates from 2026-09; GitHub updated it 2026-12-21 18:23 UTC. The scheduled scan at 2026-12-22 00:59 UTC used the 2026-12-21 Grype DB and passed; the 2026-12-22 DB flags it. No image or code change caused it.
+- Files changed: .grype.yaml: an ignore pinned to the advisory, the package version and npm's folder, with the reason. npm uses the package only through make-fetch-happen, for its own cache in the agent's ~/.npm; the advisory needs a cache shared between clients. npm 10.9.11 (Node 22) still bundles 4.2.0; npm 11.21.3 and 12.2.3 bundle 4.3.0.
+- Commands: gh run view --log-failed; the Grype report artifacts of the failing and the last passing run; GitHub advisory API; package-lock.json of npm v10.9.11, v11.21.3, v12.2.3 and main.
+- Result: PR for review; the PR's own Image scan run tests the ignore.
+- Next: review and merge by Sherlock. No deploy: CI config only.
+## 2026-12-23 02:36 ACDT — S-505 Sonar: nullish coalescing in agentSenderName
+- Objective: clear the 1 open SonarQube issue on main ec4096a2 (typescript:S6606, quality gate ERROR). Behaviour unchanged.
+- Files changed: web/src/lib/chat.ts (+test). `agentSenderName` no longer uses `msg.from_display || "Another agent"`; it falls back to "Another agent" with an explicit check. A plain `??` would have shown an empty name for `""`, while actorDisplay treats an empty display name as no name. The test adds the `""` case.
+- Commands:
+  - web: sonarjs eslint on chat.ts, `npx tsc --noEmit`, `npx vitest run`.
+  - control-plane and operator: `go vet ./...`, `go test ./...`, gocognit.
+  - agent-runtime unittest.
+- Result:
+  - web: eslint clean, tsc clean, 175 files and 2,507 tests pass.
+  - Go: all pass.
+  - agent-runtime: the only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally).
+- Next: PR, CI, review by Sherlock.
+
+## 2026-12-23 03:03 ACDT — S-506 Agents stop making up a squad mate's answer (Claude Code)
+- Objective: in the S-504 live check, runner consulted checker with send_message and wrote "Checker replied: ..." in the same reply, about 20 s before checker answered. When the real answer arrived, runner's next turn repeated it as its own words.
+- Cause: the send_message result said only "sent consult message to checker (message <id>)"; nothing told the model the answer comes later. One reply held both the "I will wait" note and the invented answer, so the S-195 continue nudge was not involved.
+- Files changed: agent-runtime/skquad_runtime/builtin_tools.py (+tests): the result says what happens next (consult: not answered yet, arrives as a new message in a new turn, do not guess or report it; delegate: not started; ping/reply: no answer expected); the description says the result never holds the answer. runtime.py: the roster note says a reply is the answer to the agent's own consult, to pass on to the owner naming who gave it. docs/collaboration-messaging.md.
+- Commands: agent-runtime unittest (1009 tests; only the 2 ShutdownDrainTest tests error, fastapi not installed locally).
+- Result: PR for review; agent-runtime image only. Prompt text, so the live check (runner -> checker) is the real test.
+- Next: review and agent-runtime deploy by Sherlock, then the live check.
+
+## 2026-12-23 02:44 ACDT — S-459: ADR-0033, built-in tools that reach the internet run in the tool gateway (Claude Code)
+- Objective: Ross re-scoped S-459 (ADR-0029 rule 1: the control plane's own calls go out directly; agent-steered traffic takes a governed path). Item 4 moves web_search and the wait_for polls to the tool gateway and drops the CP's direct web_fetch path. Design agreed with Sherlock first, with his five additions: the via=cp-on-behalf audit marker, a strict on-behalf body, one netguard check, hash-only query audit, rate-limit and grant-revoked kept out of the failure count. It also retires the agent-supplied wait_for bearer, which is stored in plain text in waits.bearer. Ross decided installs without a gateway stay supported (degraded condition, three tools unavailable).
+- Files changed: docs/adr/0033-internet-tools-in-tool-gateway.md (new), docs/adr/README.md (index row), WORKLOG.md.
+- Commands: read the code paths (agentWebSearch, wait_for.go poller and fetchGuarded, webfetch_proxy.go facade, gateway handleWebFetch and findGrant, tool_events CALL_FIELDS); checked ADR links; internal names; docs freshness.
+- Result: ADR proposed in PR #1195. Sherlock's review: wait polls and search get grant types of their own (wait, search) instead of web resources refused by id. Groot's counts on the k3s test cluster: waits empty; no pre-#536 chat rows with a wait_for bearer. Rate-limit key stated (per agent on its system-wait grant).
+- Next: review of the ADR; then step 1 (gateway search driver + on-behalf route); items 1-3 of S-459 in their own PRs.
