@@ -4788,3 +4788,15 @@ D
 - Commands: gh run view --log-failed; the Grype report artifacts of the failing and the last passing run; GitHub advisory API; package-lock.json of npm v10.9.11, v11.21.3, v12.2.3 and main.
 - Result: PR for review; the PR's own Image scan run tests the ignore.
 - Next: review and merge by Sherlock. No deploy: CI config only.
+## 2026-12-23 02:36 ACDT — S-505 Sonar: nullish coalescing in agentSenderName
+- Objective: clear the 1 open SonarQube issue on main ec4096a2 (typescript:S6606, quality gate ERROR). Behaviour unchanged.
+- Files changed: web/src/lib/chat.ts (+test). `agentSenderName` no longer uses `msg.from_display || "Another agent"`; it falls back to "Another agent" with an explicit check. A plain `??` would have shown an empty name for `""`, while actorDisplay treats an empty display name as no name. The test adds the `""` case.
+- Commands:
+  - web: sonarjs eslint on chat.ts, `npx tsc --noEmit`, `npx vitest run`.
+  - control-plane and operator: `go vet ./...`, `go test ./...`, gocognit.
+  - agent-runtime unittest.
+- Result:
+  - web: eslint clean, tsc clean, 175 files and 2,507 tests pass.
+  - Go: all pass.
+  - agent-runtime: the only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally).
+- Next: PR, CI, review by Sherlock.
