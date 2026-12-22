@@ -4734,6 +4734,13 @@ D
   - agent-runtime: 1,001 tests pass. The 2 ShutdownDrainTest errors need fastapi, which is not installed locally.
 - Next: PR, CI, review by Sherlock.
 
+## 2026-12-19 — Diagnostics failure windows (#1139)
+
+- Use final failure time for the inclusive dead-letter filters and newest-first ordering before the limit. Fall back to creation for older rows. The last-day count shares the filter’s minute boundary.
+- Updated the control-plane dead-letter filter docs, memory and Postgres stores, shared window tests, web diagnostics helpers and tests, and the API and web UX docs.
+- Focused `go test -p 2` storage and HTTP tests and `go vet -p 2 ./...` passed. The standard Postgres fixture skipped without a test URL. The four storage cases also passed against an isolated PostgreSQL 17 messages table. All 22 failures in a Windows `go test -p 2 ./...` run reproduced on the unchanged control plane.
+- In `web`, `npm test -- --maxWorkers=1 src/lib/diagnostics.test.ts src/components/DiagnosticsPanel.jsdom.test.tsx src/lib/inbox.test.ts` passed all 27 tests. ESLint passed using the TypeScript 6 API because typescript-eslint rejects 7.0.
+
 ## 2026-12-21 11:22 ACDT — Leader badge in ink, not accent (Claude Code)
 - Ross asked for the Leader badge to be black in light mode and white in dark mode, instead of the orange accent.
 - `.leader-badge` in globals.css now uses `background: var(--ink)` and `color: var(--bg)`. Each theme defines both tokens, so the badge follows light and dark mode without extra rules.
