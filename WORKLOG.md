@@ -4734,6 +4734,11 @@ D
   - agent-runtime: 1,001 tests pass. The 2 ShutdownDrainTest errors need fastapi, which is not installed locally.
 - Next: PR, CI, review by Sherlock.
 
+## 2026-12-19 — Refresh organization prompt history after saving (#1137)
+
+- Refresh organization prompt revisions after each successful save so the new revision is available to view and restore immediately.
+- Updated `PromptSettingsTab.tsx`, `PromptSettingsTab.jsdom.test.tsx`, `PromptRevisionsPanel.tsx` and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 'PromptSettingsTab.jsdom.test.tsx' 'PromptRevisionsPanel.jsdom.test.tsx'` passed all 5 tests. ESLint passed for the changed source files with a local TypeScript 6 preload for typescript-eslint compatibility.
 ## 2026-12-19 — Diagnostics failure windows (#1139)
 
 - Use final failure time for the inclusive dead-letter filters and newest-first ordering before the limit. Fall back to creation for older rows. The last-day count shares the filter’s minute boundary.
