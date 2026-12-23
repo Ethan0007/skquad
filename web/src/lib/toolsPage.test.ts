@@ -148,11 +148,11 @@ describe("filterToolItems", () => {
 
 describe("toolTileHref", () => {
   it("routes built-ins by name", () => {
-    expect(toolTileHref("exec")).toBe("/settings/resources/tools/exec");
+    expect(toolTileHref("exec")).toBe("/resources/tools/exec");
   });
 
   it("URL-encodes ids", () => {
-    expect(toolTileHref("a b/c")).toBe("/settings/resources/tools/a%20b%2Fc");
+    expect(toolTileHref("a b/c")).toBe("/resources/tools/a%20b%2Fc");
   });
 });
 

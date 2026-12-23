@@ -451,11 +451,18 @@ func operatingModelKeepingEgress(next, stored json.RawMessage) (json.RawMessage,
 			model = map[string]json.RawMessage{}
 		}
 	}
-	delete(model, "egress")
+	// S-507: the stored browsers object is kept the same way; only
+	// SetSquadBrowsers changes it.
+	kept := []string{"egress", domain.OperatingModelBrowsersKey}
+	for _, key := range kept {
+		delete(model, key)
+	}
 	var old map[string]json.RawMessage
 	if len(stored) > 0 && json.Unmarshal(stored, &old) == nil {
-		if e, ok := old["egress"]; ok {
-			model["egress"] = e
+		for _, key := range kept {
+			if e, ok := old[key]; ok {
+				model[key] = e
+			}
 		}
 	}
 	return json.Marshal(model)
@@ -477,6 +484,27 @@ func (m *MemoryStore) SetSquadEgress(ctx context.Context, squadID string, egress
 		return nil, ErrPreconditionFailed
 	}
 	model, err := domain.OperatingModelWithEgress(existing.OperatingModel, egress)
+	if err != nil {
+		return nil, err
+	}
+	updated := cloneSquad(existing)
+	updated.OperatingModel = model
+	updated.UpdatedAt = time.Now().UTC()
+	m.squads[squadID] = updated
+	m.enqueueSquadOutboxLocked(domain.KubernetesOpUpsertSquad, updated)
+	m.drainPendingAuditsLocked(ctx, updated.ID)
+	return cloneSquad(updated), nil
+}
+
+// SetSquadBrowsers implements Store.SetSquadBrowsers (S-507).
+func (m *MemoryStore) SetSquadBrowsers(ctx context.Context, squadID string, browsers domain.SquadBrowsers) (*domain.Squad, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	existing, ok := m.squads[squadID]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	model, err := domain.OperatingModelWithBrowsers(existing.OperatingModel, browsers)
 	if err != nil {
 		return nil, err
 	}
@@ -3415,7 +3443,7 @@ func (m *MemoryStore) ReplayDeadMessage(ctx context.Context, messageID string) (
 	return cloneMessage(msg), nil
 }
 
-// ListDeadLetters (S-174) scans all squads' dead messages, newest first.
+// ListDeadLetters (S-174) scans all squads' dead messages, most recent failure first.
 func (m *MemoryStore) ListDeadLetters(_ context.Context, filter domain.DeadLetterFilter) ([]*domain.Message, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -3427,22 +3455,36 @@ func (m *MemoryStore) ListDeadLetters(_ context.Context, filter domain.DeadLette
 		limit = 500
 	}
 	reason := strings.ToLower(strings.TrimSpace(filter.Reason))
-	out := []*domain.Message{}
+	var matches []*domain.Message
 	for _, msg := range m.messages {
-		if !deadLetterMatches(msg, filter, reason) {
-			continue
-		}
-		if len(out) < limit {
-			out = append(out, cloneMessage(msg))
+		if deadLetterMatches(msg, filter, reason) {
+			matches = append(matches, msg)
 		}
 	}
-	sortMessages(out)
-	reverseMessages(out)
+	// Map iteration has no order. Pick the newest failures before applying
+	// the limit, with the same tie-breaker as Postgres.
+	slices.SortFunc(matches, func(a, b *domain.Message) int {
+		if cmp := deadLetterTime(b).Compare(deadLetterTime(a)); cmp != 0 {
+			return cmp
+		}
+		return strings.Compare(b.ID, a.ID)
+	})
+	out := make([]*domain.Message, min(limit, len(matches)))
+	for i := range out {
+		out[i] = cloneMessage(matches[i])
+	}
 	return out, nil
 }
 
+func deadLetterTime(msg *domain.Message) time.Time {
+	if msg.DeliveredAt.IsZero() {
+		return msg.CreatedAt
+	}
+	return msg.DeliveredAt
+}
+
 // deadLetterMatches applies the dead-letter filter (squad, agent, type,
-// reason substring, created window) to one message (S-189 split out of
+// reason substring, failure window) to one message (S-189 split out of
 // ListDeadLetters). `reason` is the pre-lowercased filter reason.
 func deadLetterMatches(msg *domain.Message, filter domain.DeadLetterFilter, reason string) bool {
 	if msg.Status != domain.MessageDead {
@@ -3460,10 +3502,11 @@ func deadLetterMatches(msg *domain.Message, filter domain.DeadLetterFilter, reas
 	if reason != "" && !strings.Contains(strings.ToLower(msg.TerminalReason), reason) {
 		return false
 	}
-	if filter.Since != nil && msg.CreatedAt.Before(*filter.Since) {
+	failedAt := deadLetterTime(msg)
+	if filter.Since != nil && failedAt.Before(*filter.Since) {
 		return false
 	}
-	if filter.Until != nil && msg.CreatedAt.After(*filter.Until) {
+	if filter.Until != nil && failedAt.After(*filter.Until) {
 		return false
 	}
 	return true

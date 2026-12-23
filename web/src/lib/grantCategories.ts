@@ -26,7 +26,7 @@ export const GRANT_CATEGORIES: readonly GrantCategory[] = [
     key: "skill",
     label: "Skills",
     sources: [{ type: "skill", path: "skills" }],
-    emptyHint: "No active skills registered — add some in Settings → Resources.",
+    emptyHint: "No active skills registered — add some in Resources.",
   },
   {
     key: "tools",
@@ -38,31 +38,31 @@ export const GRANT_CATEGORIES: readonly GrantCategory[] = [
       { type: "tool", path: "tools" },
     ],
     emptyHint:
-      "No active tools registered — add MCP servers (including the Web Browser) or SSH hosts in Settings → Resources.",
+      "No active tools registered — add MCP servers (including the Web Browser) or SSH hosts in Resources.",
   },
   {
     key: "api",
     label: "APIs",
     sources: [{ type: "api", path: "apis" }],
-    emptyHint: "No active APIs registered — add some in Settings → Resources.",
+    emptyHint: "No active APIs registered — add some in Resources.",
   },
   {
     key: "git",
     label: "Git repos",
     sources: [{ type: "git", path: "git" }],
-    emptyHint: "No active git repos registered — add some in Settings → Resources.",
+    emptyHint: "No active git repos registered — add some in Resources.",
   },
   {
     key: "knowledge_base",
     label: "Knowledge bases",
     sources: [{ type: "knowledge_base", path: "knowledge-bases" }],
-    emptyHint: "No active knowledge bases registered — add some in Settings → Resources.",
+    emptyHint: "No active knowledge bases registered — add some in Resources.",
   },
   {
     key: "project_workspace",
     label: "Project workspaces",
     sources: [{ type: "project_workspace", path: "project-workspaces" }],
-    emptyHint: "No active project workspaces registered — add some in Settings → Resources.",
+    emptyHint: "No active project workspaces registered — add some in Resources.",
   },
 ];
 
