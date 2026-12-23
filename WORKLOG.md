@@ -4739,6 +4739,11 @@ D
 - Put current squad work beside daily usage and keep quiet health checks expandable. Keep actionable issues visible and reflow the dashboard on smaller screens.
 - Updated the dashboard page, CurrentActivity, PlatformHealth, BarChart, related rules in globals.css, focused tests and web-app-ux §3.1.
 - Ran the dashboard, health and chart Vitest suites (63 tests passed), TypeScript and targeted ESLint with the TypeScript 6 compatibility adapter. Checked squad switching, layout and both themes with desktop and phone Playwright fixtures.
+## 2026-12-19 — Refresh organization prompt history after saving (#1137)
+
+- Refresh organization prompt revisions after each successful save so the new revision is available to view and restore immediately.
+- Updated `PromptSettingsTab.tsx`, `PromptSettingsTab.jsdom.test.tsx`, `PromptRevisionsPanel.tsx` and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 'PromptSettingsTab.jsdom.test.tsx' 'PromptRevisionsPanel.jsdom.test.tsx'` passed all 5 tests. ESLint passed for the changed source files with a local TypeScript 6 preload for typescript-eslint compatibility.
 ## 2026-12-19 — Diagnostics failure windows (#1139)
 
 - Use final failure time for the inclusive dead-letter filters and newest-first ordering before the limit. Fall back to creation for older rows. The last-day count shares the filter’s minute boundary.
@@ -4827,3 +4832,67 @@ D
 - Commands: read the code paths (agentWebSearch, wait_for.go poller and fetchGuarded, webfetch_proxy.go facade, gateway handleWebFetch and findGrant, tool_events CALL_FIELDS); checked ADR links; internal names; docs freshness.
 - Result: ADR proposed in PR #1195. Sherlock's review: wait polls and search get grant types of their own (wait, search) instead of web resources refused by id. Groot's counts on the k3s test cluster: waits empty; no pre-#536 chat rows with a wait_for bearer. Rate-limit key stated (per agent on its system-wait grant).
 - Next: review of the ADR; then step 1 (gateway search driver + on-behalf route); items 1-3 of S-459 in their own PRs.
+## 2026-12-23 03:22 ACDT — S-507 Browsers at once is a squad setting (Claude Code)
+- Objective: Ross asked for the per-squad browser limit to be a property of the squad, set in its Settings. Minions has 5 browser agents and the platform-wide chart value `browserService.perAgent.maxPerSquad` is 3, so an agent woken while 3 others were busy showed "Browser error" (reason quota, BrowserQuota event) and ran without a browser.
+- Design: like the ADR-0029 egress settings, the value lives in the squad's operating model (`browsers.max_at_once`, 1-10, unset = platform default) and reaches the operator on the Squad resource. No migration, no CRD change.
+- Files changed: control-plane: `domain/squad_browsers.go`, `GET/PUT /squads/{id}/browsers` (owner or platform admin, audited `squad_browsers.set`), `SetSquadBrowsers` in both stores, `PATCH /squads/{id}` keeps the stored value, `POST /squads` checks it, config `SKQUAD_BROWSER_MAX_PER_SQUAD` for the default shown. operator: the browser cap and the squad quota room use the squad's value, else the env value. chart: the API server gets `SKQUAD_BROWSER_MAX_PER_SQUAD` from the same value (check script asserts they match). web: "Browsers" section in squad Settings. Drill `browser-squad-cap` honours squad caps. Docs: api-design, browser-per-agent, operator-runbook.
+- Commands: control-plane `go test ./...` with a local pgvector Postgres (all pass, incl. the new Postgres store test); operator `go test ./...` (pass); `go vet`, gofmt on touched files; web `npx vitest run` (177 files, 2,519 tests pass), `npx tsc --noEmit` clean; `helm lint`; `scripts/check_browser_per_agent_template.sh` (all pass).
+- Result: PR for review. Chart/image skew: the new env is ignored by the old API server; the old operator ignores `browsers` in the operating model; the new operator falls back to the env value.
+- Next: review, deploy api-server + operator + web, then set Minions to 5 and check the Browser chips.
+
+## 2026-12-23 03:30 ACDT — S-459: ADR-0033 step 1a, search and wait grants in the control plane (Claude Code)
+- Objective: groundwork for moving web_search and the wait_for polls to the tool gateway (ADR-0033), with no change in behaviour: the gateway image that uses it comes in step 1b.
+- Files changed:
+  - shared/search (moved from control-plane/internal/search, so the gateway can use the providers; package comment updated);
+  - control-plane: domain ResSearch/ResWait; migration 0092 (type check, system-search ...0004 and system-wait ...0005); memory seed and dev-mode wiring; derived grants in the policy snapshot (httpapi/derived_grants.go: built-in grant + platform flag + active resource; search config merges provider/timeout/max_results from the web_search policy); grant requests on both refused (409 system_resource_follows_builtin); tests;
+  - docs: tool-gateway.md 6.1a, data-model.md type list (exec was missing too).
+- Commands: go build/vet; control-plane tests in three parallel groups, storage against the local s457-pg Postgres (migration 0092 applied; rows checked); shared/search tests.
+- Result: all pass. Older gateways ignore grant types they don't route, so this ships before the gateway.
+- Next: review; step 1b (gateway search driver, on-behalf route, wait type).
+
+## 2026-12-23 03:30 ACDT — S-508 Squad Settings: Access grants section matches the other settings cards (Claude Code)
+- Objective: the Access grants section looked unlike the rest of squad Settings: an extra padded inner box, a full-width stretched checkbox per permission (the global `.field input` width rule), raw tokens (talk/add_task/ping), and a large centred empty state.
+- Files changed: web/src/components/SquadAccessGrantsPanel.tsx (+jsdom test): a plain settings card with a settings-table (plain permission words, Agent/User, quiet Revoke), a one-line empty state, and a "New access grant" footer that opens the form in place (grantee fields side by side, a switch row per permission, Cancel/Create). web/src/app/squads/[id]/settings/page.tsx drops the wrapper box for this section only. web/src/app/globals.css: scoped `access-grant-*` rules after `.settings-empty`.
+- Commands: vitest (panel + squad pages, 290 tests), tsc --noEmit, brace count on globals.css.
+- Result: PR for review; web image only. Not checked in a browser (no local stack running).
+- Next: review and web deploy by Sherlock, then a look at the live page.
+
+
+## 2026-12-23 03:45 ACDT — S-459: ADR-0033 step 1b, web search in the tool gateway (Claude Code)
+- Objective: the gateway can run web_search for an agent holding the derived `search` grant (ADR-0033 D2). The control plane still serves web_search itself; step 2 switches it over behind a flag.
+- Files changed: tool-gateway/internal/drivers/search/ (driver, rate limiter, tests); tool-gateway/internal/httpapi/server.go (POST /v1/web/search), pipeline.go and drivers/drivers.go (drivers may return a fixed audit detail); websearch_test.go, boundarygate_test.go; tool-gateway/internal/config/config.go and cmd/gateway/main.go (provider keys); charts/skquad tool-gateway-deployment.yaml (optional Brave/Perplexity keys from the api-server's search Secret, restart checksum) and values.yaml comment; docs/tool-gateway.md §6.1b.
+- Commands: gofmt, go vet and the full tool-gateway suite in two parallel parts; gosec at -severity high (as CI) plus a full scan of the new packages; every step of the Helm CI job run locally; renders with and without per-agent browsers.
+- Result: all pass. The audit holds the provider, query length, SHA-256 and result count, never the query text; failed calls log a fixed detail because provider errors carry the query in their URL. The chart only adds optional env vars and an annotation, so it is safe ahead of the image.
+- Next: review; step 1c (the wait-poll on-behalf route).
+
+## 2026-12-23 10:46 ACDT — S-509 Sonar: applyBrowser cognitive complexity
+- Objective: clear go:S3776 on `AgentReconciler.applyBrowser` (operator/internal/controller/browser.go:451, 17 > 15). A PR scan reported it, and gocognit confirmed it on main cfb85ded. Sonar had not scanned main yet; Ross asked to fix it without waiting. Behaviour unchanged.
+- Files changed:
+  - operator/internal/controller/browser.go: the per-squad browser cap check moved into `checkBrowserScaleUp`. It checks only a scale-up from zero; a cap of 0 is no cap. It returns the quota result or nil. On error, `applyBrowser` returns the same zero result as before. Complexity: `applyBrowser` 9, `checkBrowserScaleUp` 4.
+  - operator/internal/controller/squad_browser_limit_test.go: `TestCheckBrowserScaleUp` covers at the cap (refused), under the cap, a browser already running, scaling to zero, no cap, and a squad list error.
+- Commands:
+  - operator: `go vet ./...`, `go test ./...`, `go mod tidy -diff`, gocognit.
+  - control-plane: `go vet ./...`, `go test ./...`.
+  - web: `npx tsc --noEmit`, `npx vitest run`.
+  - agent-runtime unittest.
+- Result:
+  - Go: all pass, and the operator has no non-test function over 15.
+  - web: 177 files and 2,521 tests pass.
+  - agent-runtime: the only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally).
+- Next: PR, CI, review by Sherlock.
+
+## 2026-12-23 10:55 ACDT — web dependency audit: es-toolkit and semver advisories (Claude Code)
+- Objective: the Security — SCA check failed on main and on every PR after two new npm advisories (GHSA-mc5p-3gj7-h877, es-toolkit, high; GHSA-rfgr-cjwv-66j6, semver 6, moderate).
+- Files changed: web/package-lock.json only (es-toolkit 1.52.0 → 1.54.0, pulled in by mermaid; semver 6.3.1 → 6.3.2, dev only).
+- Commands: npm 11 `audit fix --package-lock-only`, `npm audit --audit-level=high --package-lock-only`, `npm ci`, vitest.
+- Result: 0 vulnerabilities; 177 test files, 2521 tests pass.
+- Next: review and merge; then re-run CI on open PRs.
+
+
+
+## 2026-12-23 03:50 ACDT — S-459: ADR-0033 step 1c, wait polls through the tool gateway (Claude Code)
+- Objective: the gateway can run a wait_for poll as the agent's call, for the control plane (ADR-0033 D3). The control plane still polls itself; step 2 switches it over behind a flag.
+- Files changed: tool-gateway/internal/httpapi/fetchonbehalf.go (+ tests): POST /internal/v1/web/fetch-on-behalf behind the internal token, strict body, wait grant, per-agent wait bucket across both drivers, web driver or rest driver with resource_id, refusals the control plane can act on (no_grant / confirmation_required disable, rate_limited skips); mcpenumerate.go shares the internal token check; audit.Event gains via and wait_id; new internal/ratelimit package, used by the search driver in place of its copy; boundary fence test covers the route; docs/tool-gateway.md §6.1c; ADR-0033 D3 wording on the listener corrected (one listener, guarded by the internal token).
+- Commands: gofmt, go vet, full tool-gateway suite in two parallel parts, gosec at -severity high.
+- Result: all pass. Every poll, refused or not, is audited with via=cp-on-behalf and the wait id, without the URL.
+- Next: open the PR once step 1b (#1200) has merged; then step 2 (control-plane facades behind SKQUAD_WEBSEARCH_VIA_GATEWAY / SKQUAD_WAITFOR_VIA_GATEWAY).
