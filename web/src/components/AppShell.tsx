@@ -3,7 +3,9 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ComponentType, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
+import { isPlatformAdmin } from "../lib/aimodels";
+import { initialExpanded, persistExpanded } from "../lib/collapsible";
 import { useAuth } from "../lib/auth";
 import { useAttention } from "../lib/useAttention";
 import { useApi } from "../lib/useApi";
@@ -11,7 +13,10 @@ import type { Agent, Squad, Task } from "../lib/api";
 import { ThemeToggle } from "./ThemeToggle";
 import { NotificationBell } from "./NotificationBell";
 import { UserMenu } from "./UserMenu";
-import { IconAgents, IconAudit, IconCosts, IconDashboard, IconInbox, IconSettings, IconSquads } from "./icons";
+import {
+  IconAgents, IconAudit, IconCloud, IconContext, IconCosts, IconDashboard, IconFolder,
+  IconHome, IconInbox, IconKey, IconMenu, IconMore, IconSettings, IconSidebar, IconSliders, IconSquads, IconUser,
+} from "./icons";
 import { agentIdFromPath, breadcrumbsForPath, taskIdFromPath } from "../lib/breadcrumbs";
 import { formatTaskRef } from "../lib/taskRef";
 import { buildInfo, versionLabel } from "../lib/buildInfo";
@@ -19,41 +24,82 @@ import { SquadTabs } from "./SquadTabs";
 import { navItemActive, squadIdFromPath } from "../lib/menu";
 import { orText } from "../lib/format";
 
-// S-397 (UI v3): a flat menu. Squads and Agents no longer expand into
-// child items; they open the Squads cards and the Agents directory.
-// S-140: every top-level menu item carries a 16px icon so the rail reads
-// less bare. Icons live in components/icons.tsx and inherit currentColor.
-const headNav = [
-  { href: "/dashboard", label: "Dashboard", Icon: IconDashboard },
+type NavItem = { href: string; label: string; Icon: ComponentType<{ size?: number }> };
+
+const dashboard = { href: "/dashboard", label: "Dashboard", Icon: IconDashboard };
+const work = [
   { href: "/inbox", label: "Inbox", Icon: IconInbox },
   { href: "/squads", label: "Squads", Icon: IconSquads },
   { href: "/agents", label: "Agents", Icon: IconAgents },
 ];
-const tailNav = [
-  // S-224: "Costs" → "Cost Management" (tabbed cost + budget surface).
-  // S-416: sentence case, as the Sidebar board has it. About moved into
-  // the user menu (the board's rail ends at Settings).
+const governance = [
+  { href: "/resources", label: "Resources", Icon: IconFolder },
+  { href: "/ai-models", label: "AI models", Icon: IconCloud },
+  { href: "/permissions", label: "Permissions", Icon: IconKey },
   { href: "/costs", label: "Cost management", Icon: IconCosts },
-  { href: "/settings", label: "Settings", Icon: IconSettings },
 ];
+const admin = [
+  { href: "/users", label: "Users", Icon: IconUser },
+  { href: "/templates", label: "Templates", Icon: IconContext },
+  { href: "/audit", label: "Audit trail", Icon: IconAudit },
+  { href: "/platform-settings", label: "Platform settings", Icon: IconSettings },
+];
+const preferences = { href: "/preferences", label: "Preferences", Icon: IconSliders };
+const phoneItems = [{ ...dashboard, label: "Home", Icon: IconHome }, ...work];
 
-// TG-9 slice C: platform admins get the Audit trail drill-down in
-// the rail (mirrors the backend: GET /audit is admin-only). Squad owners
-// reach the same page squad-scoped via direct link / squad pages.
-const AUDIT_NAV_ITEM = { href: "/audit", label: "Audit trail", Icon: IconAudit };
-
-export function tailNavForRole(role: string | undefined | null) {
-  return role === "platform_admin"
-    ? [tailNav[0], AUDIT_NAV_ITEM, ...tailNav.slice(1)]
-    : tailNav;
+// Keep just one set of links and one theme radio group in the DOM.
+const phoneQuery = "(width < 768px)";
+const drawerQuery = "(max-width: 900px)";
+function subscribeLayout(onChange: () => void) {
+  const queries = [phoneQuery, drawerQuery].map((q) => window.matchMedia?.(q));
+  queries.forEach((q) => q?.addEventListener("change", onChange));
+  return () => queries.forEach((q) => q?.removeEventListener("change", onChange));
 }
 
-// S-127: slim top nav bar spanning the content area. Breadcrumbs on the
-// left (derived from the route), theme selector pinned to the right end,
-// replacing the old floating ThemeToggle that overlapped page actions.
-function TopBar({ crumbs }: { readonly crumbs: ReturnType<typeof breadcrumbsForPath> }) {
+function navigationLayout() {
+  if (window.matchMedia?.(phoneQuery).matches) return "phone";
+  return window.matchMedia?.(drawerQuery).matches ? "tablet" : "desktop";
+}
+
+function sidebarStorage() {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage;
+  } catch {
+    // Browsers can block access to storage. The toggle still works on this page.
+    return null;
+  }
+}
+
+function TopBar({ crumbs, layout, menuOpen, onOpen, expanded, onToggle }: {
+  readonly crumbs: ReturnType<typeof breadcrumbsForPath>;
+  readonly layout: ReturnType<typeof navigationLayout>;
+  readonly menuOpen: boolean;
+  readonly onOpen: () => void;
+  readonly expanded: boolean;
+  readonly onToggle: () => void;
+}) {
+  const toggleLabel = expanded ? "Collapse sidebar" : "Expand sidebar";
   return (
     <header className="topbar">
+      {layout === "desktop" && (
+        <button
+          type="button"
+          className="icon-btn sidebar-toggle"
+          aria-label={toggleLabel}
+          title={toggleLabel}
+          aria-controls="desktop-sidebar"
+          aria-expanded={expanded}
+          onClick={onToggle}
+        >
+          <IconSidebar size={19} expanded={expanded} />
+        </button>
+      )}
+      {layout === "tablet" && (
+        <button type="button" className="icon-btn menu-toggle" onClick={onOpen}
+          aria-expanded={menuOpen} aria-haspopup="dialog" aria-label="Open menu">
+          <IconMenu size={20} />
+        </button>
+      )}
       <nav className="topbar-crumbs" aria-label="Breadcrumb">
         {crumbs.map((crumb, index) => (
           <span key={`${crumb.href ?? crumb.label}-${index}`} className="crumb">
@@ -71,31 +117,78 @@ function TopBar({ crumbs }: { readonly crumbs: ReturnType<typeof breadcrumbsForP
         ))}
       </nav>
       <div className="topbar-actions">
-        {/* S-193: bell sits immediately left of the theme switcher. */}
         <NotificationBell />
-        <ThemeToggle />
+        {layout !== "phone" && <ThemeToggle />}
       </div>
     </header>
   );
 }
 
-function NavLink({
-  pathname,
-  item,
-  badge = 0,
-}: {
+function NavLink({ pathname, item, badge = 0, phone = false }: {
   readonly pathname: string;
-  readonly item: { href: string; label: string; Icon: ComponentType<{ size?: number }> };
+  readonly item: NavItem;
   readonly badge?: number;
+  readonly phone?: boolean;
 }) {
+  const active = navItemActive(pathname, item.href);
   return (
-    <Link href={item.href} className={navItemActive(pathname, item.href) ? "nav-item active" : "nav-item"}>
+    <Link
+      href={item.href}
+      className={phone ? undefined : `nav-item${active ? " active" : ""}`}
+      aria-current={active ? "page" : undefined}
+      aria-label={badge > 0 ? `${item.label}, ${badge} unread` : undefined}
+    >
       <span className="nav-item-main">
-        <item.Icon />
-        {item.label}
+        <item.Icon size={phone ? 21 : 16} />
+        <span className="nav-item-label">{item.label}</span>
       </span>
-      {badge > 0 ? <span className="nav-badge">{badge}</span> : null}
+      {badge > 0 && <span className="nav-badge">{phone && badge > 99 ? "99+" : badge}</span>}
     </Link>
+  );
+}
+
+function PhoneNav({ pathname, inboxBadge, menuOpen, onOpen }: {
+  readonly pathname: string;
+  readonly inboxBadge: number;
+  readonly menuOpen: boolean;
+  readonly onOpen: () => void;
+}) {
+  const primaryActive = phoneItems.some((item) => navItemActive(pathname, item.href));
+  return (
+    <nav className="phone-nav" aria-label="Primary navigation">
+      {phoneItems.map((item) => (
+        <NavLink key={item.href} item={item} pathname={pathname} phone badge={item.href === "/inbox" ? inboxBadge : 0} />
+      ))}
+      <button type="button" aria-expanded={menuOpen} aria-haspopup="dialog" onClick={onOpen}
+        aria-current={primaryActive ? undefined : "location"}>
+        <IconMore size={21} />
+        More
+      </button>
+    </nav>
+  );
+}
+
+function MenuDrawer({ children, onClose }: { readonly children: ReactNode; readonly onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    dialog.showModal();
+    // Close before DOM removal so the browser restores focus to the trigger.
+    return () => dialog.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-label="Navigation menu"
+      className="shell-menu-drawer"
+      onCancel={onClose}
+      onClick={(event) => {
+        if (event.target === event.currentTarget || (event.target as Element).closest("a")) onClose();
+      }}
+    >
+      {children}
+    </dialog>
   );
 }
 
@@ -104,18 +197,25 @@ function PrimaryRail({
   user,
   logout,
   inboxBadge,
+  phone,
+  onClose,
 }: {
   readonly pathname: string;
   readonly user: ReturnType<typeof useAuth>["user"];
   readonly logout: ReturnType<typeof useAuth>["logout"];
   readonly inboxBadge: number;
+  readonly phone: boolean;
+  readonly onClose?: () => void;
 }) {
+  function link(item: NavItem) {
+    return <NavLink key={item.href} pathname={pathname} item={item} badge={item.href === "/inbox" ? inboxBadge : 0} />;
+  }
   return (
-    <nav className="rail rail-primary" aria-label="Primary navigation">
+    <nav id={onClose ? undefined : "desktop-sidebar"} className="rail" aria-label={phone ? "More navigation" : "Primary navigation"}>
       <div className="rail-brand-block">
         <Link href="/dashboard" className="rail-brand" aria-label="Skquad dashboard">
           <Image src="/skquad-logo-64.png" width={42} height={42} alt="" className="rail-brand-logo" priority />
-          skquad
+          <span className="rail-wordmark">skquad</span>
         </Link>
         {/* S-141: the UI's own release version, baked in at build time.
             S-416: on the wordmark's line, at its right end (Sidebar board). */}
@@ -125,14 +225,26 @@ function PrimaryRail({
         >
           {versionLabel}
         </span>
+        {onClose && <button type="button" className="icon-btn menu-toggle" aria-label="Close menu" onClick={onClose}>×</button>}
       </div>
-      {headNav.map((item) => (
-        <NavLink key={item.href} pathname={pathname} item={item} badge={item.href === "/inbox" ? inboxBadge : 0} />
-      ))}
-      {tailNavForRole(user?.role).map((item) => (
-        <NavLink key={item.href} pathname={pathname} item={item} />
-      ))}
+      {!phone && (
+        <>
+          {link(dashboard)}
+          <div className="rail-label">Work</div>
+          {work.map(link)}
+        </>
+      )}
+      <div className="rail-label">Governance</div>
+      {governance.map(link)}
+      {isPlatformAdmin(user?.role) && (
+        <>
+          <div className="rail-label">Admin</div>
+          {admin.map(link)}
+        </>
+      )}
       <div className="rail-footer">
+        {link(preferences)}
+        {phone && <div className="rail-theme">Theme <ThemeToggle /></div>}
         <UserMenu user={user} onSignOut={logout} />
       </div>
     </nav>
@@ -161,11 +273,14 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
   const { inboxUnread } = useAttention();
   const inboxBadge = inboxUnread;
   const [menuOpen, setMenuOpen] = useState(false);
-  const [lastPath, setLastPath] = useState(pathname);
+  const [expanded, setExpanded] = useState(() => initialExpanded("sidebar", sidebarStorage(), true));
+  const layout = useSyncExternalStore(subscribeLayout, navigationLayout, () => "desktop" as const);
+  const location = `${layout}:${pathname}`;
+  const [lastLocation, setLastLocation] = useState(location);
 
   const squadContextId = squadIdFromPath(pathname);
   // Squad names for the breadcrumbs. S-166: platform admins see all squads.
-  const isAdmin = user?.role === "platform_admin";
+  const isAdmin = isPlatformAdmin(user?.role);
   // The shell stays mounted across navigation (app/layout.tsx), so these
   // reads re-run on each route change (a squad renamed elsewhere shows its
   // new name), and an agent or task crumb never shows the previous one's
@@ -181,8 +296,7 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
   // S-127 breadcrumb hints: resolve dynamic [id]/[agentId] segments to
   // human names from data AppShell already loads; task pages fall back to
   // a generic "Task" label (task data lives deeper in the page).
-  const squadHint = findNameById(squads.data, squadContextId);
-  const squadMission = orText((squads.data ?? []).find((x) => x.id === squadContextId)?.mission, undefined);
+  const squad = squads.data?.find((item) => item.id === squadContextId);
   const agentHint = findNameById(squadAgents.data, agentId);
   // S-184: on task detail routes, load the task so the crumb can show the
   // short "T-<n>" ref instead of the old 404-ing "Tasks" segment.
@@ -190,40 +304,49 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
   const crumbTask = useApi<Task>(crumbTaskId ? `/tasks/${crumbTaskId}` : "", 0, { resetOnPathChange: true });
   const taskHint = formatTaskRef(crumbTask.data);
   const breadcrumbs = breadcrumbsForPath(pathname, {
-    squadName: squadHint,
+    squadName: squad?.name,
     agentName: agentHint,
     taskName: taskHint || undefined,
   });
 
-  // Navigating closes the drawer so you never land on a covered page.
-  // Render-time adjustment (React's recommended pattern) avoids a cascading
-  // setState inside an effect.
-  if (lastPath !== pathname) {
-    setLastPath(pathname);
+  // Dismiss the drawer on browser navigation or a change of layout.
+  if (lastLocation !== location) {
+    setLastLocation(location);
     if (menuOpen) setMenuOpen(false);
   }
 
+  const openMenu = () => setMenuOpen(true);
+  const closeMenu = () => setMenuOpen(false);
+  function toggleSidebar() {
+    setExpanded(!expanded);
+    persistExpanded(sidebarStorage(), "sidebar", !expanded);
+  }
+  const navigation = { pathname, user, logout, inboxBadge, phone: layout === "phone" };
   return (
-    <div className={`shell${menuOpen ? " drawer-open" : ""}`}>
-      <button
-        type="button"
-        className="menu-button"
-        aria-label={menuOpen ? "Close menu" : "Open menu"}
-        aria-expanded={menuOpen}
-        onClick={() => setMenuOpen((open) => !open)}
-      >
-        {menuOpen ? "✕" : "☰"}
-      </button>
-      <div className="drawer-backdrop" aria-hidden="true" onClick={() => setMenuOpen(false)} />
-      <PrimaryRail pathname={pathname} user={user} logout={logout} inboxBadge={inboxBadge} />
+    <div className={layout === "desktop" && !expanded ? "shell rail-collapsed" : "shell"}>
+      {layout === "desktop" && <PrimaryRail {...navigation} />}
+      {layout === "phone" && (
+        <PhoneNav pathname={pathname} inboxBadge={inboxBadge} menuOpen={menuOpen} onOpen={openMenu} />
+      )}
+      {menuOpen && (
+        <MenuDrawer onClose={closeMenu}>
+          <PrimaryRail {...navigation} onClose={closeMenu} />
+        </MenuDrawer>
+      )}
       <div className="content-col">
-        <TopBar crumbs={breadcrumbs} />
+        <TopBar crumbs={breadcrumbs} layout={layout} menuOpen={menuOpen} onOpen={openMenu}
+          expanded={expanded} onToggle={toggleSidebar} />
         <main className="content">
           {/* S-167: squad section tabs replace the secondary rail. Hidden
               on the agent detail screen, which owns its own tabs (S-169).
               S-416: inside the content column, under the squad header. */}
           {squadContextId && !agentId ? (
-            <SquadTabs squadId={squadContextId} name={squadHint} subtitle={squadMission} />
+            <SquadTabs
+              squadId={squadContextId}
+              name={squad?.name}
+              subtitle={orText(squad?.mission, undefined)}
+              isOwner={Boolean(user && squad?.owner_id === user.id)}
+            />
           ) : null}
           {children}
         </main>

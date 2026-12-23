@@ -1,14 +1,14 @@
 "use client";
 
 // S-401: the per-type registry pages are folded into the one Resources
-// page. Old links (/settings/resources/apis, /git, /ssh, /skills,
+// page. Old links (/resources/apis, /git, /ssh, /skills,
 // /knowledge-bases, /project-workspaces) land on that type's section.
 // "tools" and "mcp" are static routes (tool configuration, MCP tool
 // approval), so Next.js never renders them here. Unknown types 404.
 
 import { useEffect } from "react";
 import { notFound, useParams, useRouter } from "next/navigation";
-import { findResourceSection, resourceSectionHref } from "../../../../lib/resourceSections";
+import { findResourceSection, resourceSectionHref } from "../../../lib/resourceSections";
 
 export default function ResourceCategoryRedirect() {
   const params = useParams<{ resourceType: string }>();
@@ -17,7 +17,7 @@ export default function ResourceCategoryRedirect() {
   const section = findResourceSection(raw);
 
   useEffect(() => {
-    if (section) router.replace(resourceSectionHref(section.key));
+    if (section) router.replace(resourceSectionHref(section.key, window.location.search));
   }, [router, section]);
 
   if (!section) {

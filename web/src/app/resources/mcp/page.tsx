@@ -4,7 +4,7 @@
 // wins over the generic [resourceType] page (same posture as the
 // tools tiles page).
 
-import { McpResourcePanel } from "../../../../components/McpResourcePanel";
+import { McpResourcePanel } from "../../../components/McpResourcePanel";
 
 export default function McpServersPage() {
   return (
