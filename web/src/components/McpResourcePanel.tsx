@@ -58,7 +58,7 @@ export function McpResourcePanel() {
             return (
               <div key={r.id} className="entity-row">
                 <div className="entity-main">
-                  <Link href={`/settings/resources/mcp/${r.id}`} className="entity-title">
+                  <Link href={`/resources/mcp/${r.id}`} className="entity-title">
                     {r.name}
                   </Link>
                   <span className="entity-meta mono">upstream: {mcpUpstreamUrl(r)}</span>
@@ -69,7 +69,7 @@ export function McpResourcePanel() {
                     <span className="chip chip-in-review">{pending} pending review</span>
                   ) : null}
                   <StatusChip status={lifecycleStatusChip(r.status)} />
-                  <Link href={`/settings/resources/mcp/${r.id}`} className="btn btn-sm">
+                  <Link href={`/resources/mcp/${r.id}`} className="btn btn-sm">
                     Tools
                   </Link>
                 </div>

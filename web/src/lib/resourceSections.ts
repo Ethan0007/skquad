@@ -1,4 +1,4 @@
-// S-401 — Settings → Resources as one page. One section per resource
+// S-401 — Resources as one page. One section per resource
 // type with an in-page index and counts. The section catalog and the
 // one-line row summaries live here so they are testable without a DOM.
 
@@ -96,9 +96,9 @@ export function findResourceSection(key: string | undefined): ResourceSection | 
 }
 
 // resourceSectionHref is the anchor of a type's section on the one page.
-export function resourceSectionHref(key: string): string {
+export function resourceSectionHref(key: string, search = ""): string {
   const section = findResourceSection(key);
-  return section ? `/settings/resources#${section.id}` : "/settings/resources";
+  return section ? `/resources${search}#${section.id}` : "/resources";
 }
 
 // emptyLine is the one-line empty state of a section, shown in the
