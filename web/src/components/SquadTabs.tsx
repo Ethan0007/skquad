@@ -19,10 +19,12 @@ export function SquadTabs({
   squadId,
   name,
   subtitle,
+  isOwner,
 }: {
   readonly squadId: string;
   readonly name?: string;
   readonly subtitle?: string;
+  readonly isOwner: boolean;
 }) {
   const pathname = usePathname();
   const tabs = [
@@ -44,6 +46,11 @@ export function SquadTabs({
           </div>
           {subtitle ? <div className="agent-header-sub squad-header-sub">{subtitle}</div> : null}
         </div>
+        {isOwner ? (
+          <div className="agent-header-actions">
+            <Link className="btn" href={`/audit?squad_id=${encodeURIComponent(squadId)}`}>Audit trail</Link>
+          </div>
+        ) : null}
       </div>
       <nav className="squad-tabs agent-tabs" aria-label="Squad sections">
         {tabs.map((tab) => {

@@ -319,8 +319,9 @@ explicitly granted object — never an implicit hole.
   >   keeps the pod NotReady until the policy lands; a reachable dial in
   >   that window just resets the streak.
   > - **Dispatch gate:** every tool dispatch route
-  >   (`/v1/echo`, `/v1/web/fetch`, `/v1/rest/*`, `/v1/mcp/*/call`,
-  >   `/v1/ssh/*`, `/git/*`, `/internal/mcp/enumerate`) also refuses with
+  >   (`/v1/echo`, `/v1/web/fetch`, `/v1/web/search`, `/v1/rest/*`, `/v1/mcp/*/call`,
+  >   `/v1/ssh/*`, `/git/*`, `/internal/mcp/enumerate`,
+  >   `/internal/v1/web/fetch-on-behalf`) also refuses with
   >   `503 {"error":"boundary_unconfirmed"}` while the fence is
   >   unconfirmed, right after the kill switch and before authn. Readiness
   >   only takes the pod out of the Service; this also covers kept-alive
@@ -595,6 +596,128 @@ Semantics = today's BT-6 `web_fetch`, relocated:
   size/time caps, the non-negotiable dial-time SSRF floor, and **no credential
   injection ever** on the web driver (a BYO cookie attached to a broad-web
   fetch + redirect = credential leak to arbitrary sites).
+
+### 6.1a Grants that follow built-in tools ([ADR-0033](adr/0033-internet-tools-in-tool-gateway.md))
+
+The gateway's grants for `web_search` and for the `wait_for` polls are on
+two system resources, each with a resource type of its own (migration
+0092):
+
+| Resource | Type | Follows | Config the driver reads |
+|---|---|---|---|
+| `system-search` | `search` | the `web_search` built-in grant | `rate_per_min` from the resource; `provider`, `timeout_seconds` and `max_results` from the `web_search` tool's platform policy |
+| `system-wait` | `wait` | the `wait_for` built-in grant | the web driver's shape: 1 MiB, 10 s, `rate_per_min` 10 |
+
+- No grant row is stored. `GET /internal/v1/policy` derives the grant
+  while the agent holds the built-in grant, the tool's platform flag is on
+  and the resource is active. Revoking the built-in grant or turning the
+  tool off reaches the gateway within its policy TTL.
+- So these grants never appear in an agent's resource permissions
+  (`/agents/{id}/permissions`). To see why an agent may search or poll,
+  look at its built-in tool grants and the tool's platform flag: they are
+  the only source.
+- The gateway matches grants by type per route. `/v1/web/fetch` matches
+  `web`, so a `search` or `wait` grant never opens `web_fetch`.
+- Grant requests on either resource are refused (409
+  `system_resource_follows_builtin`).
+
+### 6.1b `search` driver ([ADR-0033](adr/0033-internet-tools-in-tool-gateway.md))
+
+`POST /v1/web/search` runs a web search for the calling agent. The
+provider code is shared with the control plane (`shared/search`).
+
+With `toolGateway.webSearchViaGateway` on (`SKQUAD_WEBSEARCH_VIA_GATEWAY`,
+off by default), the control plane forwards each `web_search` here with
+the agent's credential headers, as it does for `web_fetch`, after its own
+platform-flag and grant checks. The runtime's answer keeps its shape:
+`{"results": [...]}`, or the control plane's error codes. A gateway
+`rate_limited` becomes `429 rate_limited`.
+
+- **Grant:** a `search` grant, which is the derived grant on
+  `system-search` (§6.1a). Without one the answer is `403 no_grant`.
+- **Request:** `{"query": "...", "maxResults": n}`. The query is required
+  and at most 2048 bytes; the control plane applies the same limit
+  before it forwards or runs a search, so the answer does not depend on
+  the setting. `maxResults` is 0–20; 0 means the policy's `max_results`, and a
+  request may ask for more than it: the policy value is a default, not a
+  cap, as in the control plane's handler.
+- **Policy:** `provider` (default `duckduckgo`), `timeout_seconds`
+  (default 20), `max_results` (default 8, capped at 20) and
+  `rate_per_min`, per agent. Over the rate the answer is
+  `403 rate_limited`.
+- **Providers:** `duckduckgo` needs no key. `brave` and `perplexity` read
+  `SKQUAD_SEARCH_BRAVE_API_KEY` and `SKQUAD_SEARCH_PERPLEXITY_API_KEY`,
+  from the same optional Secret as the api-server
+  (`apiServer.search.secretName`). A policy that names a provider with no
+  key gets `502 search_provider_unavailable`.
+- **Answer:** `200 {"results": [{"title", "url", "snippet"}]}`. A failed
+  provider call is `502 search_provider_error`.
+- **Audit:** the call is logged with the provider, the query's length and
+  SHA-256 (both of the query with surrounding spaces trimmed), and the
+  result count. The query text is never logged, and a
+  failed call logs a fixed detail, because provider errors can carry the
+  query in their URL. The hash ties a call to a query someone already
+  has; it does not hide short or common queries.
+
+### 6.1c Wait polls on behalf of an agent ([ADR-0033](adr/0033-internet-tools-in-tool-gateway.md))
+
+`POST /internal/v1/web/fetch-on-behalf` runs one `wait_for` poll as the
+agent's call. The control plane keeps the waits, their schedule and the
+wake; only the GET runs here.
+
+The control plane's wait poller uses this route when
+`toolGateway.waitForViaGateway` is on (`SKQUAD_WAITFOR_VIA_GATEWAY`, off
+by default) and the gateway URL and internal token are set. A wait that
+still holds a `bearer` is polled by the control plane itself until
+bearers are retired (ADR-0033 D4). What the poller does with each answer:
+
+- `429 rate_limited`: the check is recorded as `skipped` and retried at
+  the next interval. It does not count as a failure and does not clear
+  earlier ones. Past the deadline, the wait expires as usual.
+- `403 no_grant` or `confirmation_required`: the wait stops at once
+  (`failed`, with the reason) and the agent is woken with a "Wait stopped"
+  task that says why, so it does not wait for a wake that will never
+  come.
+- Anything else counts toward the 5 failures in a row that disable the
+  wait.
+
+- **Caller:** the control plane, with the internal token
+  (`X-Skquad-Internal-Token`), as for `/internal/mcp/enumerate`. An
+  agent's own credential is refused.
+- **Request:** exactly `{agent_id, wait_id, url, resource_id?}`. Unknown
+  fields are refused, so no header, method, body or credential can be
+  passed through.
+- **Grant:** the agent's policy snapshot must hold a `wait` grant (the
+  derived grant on `system-wait`, §6.1a). A `web` grant does not count.
+- **Without `resource_id`:** the web driver fetches `url` under the
+  `system-wait` config: public addresses only, the deny lists, 1 MiB, 10 s.
+  Like `web_fetch`, it follows up to 3 redirects.
+- **With `resource_id`:** `url` is a path under the API resource's
+  `base_url`. The agent needs a `rest` grant to that resource. The rest
+  driver sends a GET of the path, adds the resource's credential and
+  applies its policy, its own rate limit included. A resource that needs
+  owner approval per call cannot be polled.
+- **Rate:** every poll counts against one per-agent bucket on
+  `system-wait`, whichever driver runs it, at the lowest `rate_per_min`
+  of the grant's config, ceiling and constraints. The rate is checked
+  before the API resource's grant, so a wait that is about to be
+  disabled may first be skipped for one more interval.
+- **Answer:** `200 {"status", "bodyB64", "truncated"}` for any upstream
+  status; the wait's condition decides what it means. The refusals tell
+  the control plane what to do with the wait:
+
+  | Answer | Meaning | The wait |
+  |---|---|---|
+  | `403 no_grant` | no `wait` grant, or no grant to `resource_id` | disabled |
+  | `403 confirmation_required` | the resource needs approval per call | disabled |
+  | `429 rate_limited` | over the agent's wait rate or the resource's rate | poll skipped, not a failure |
+  | anything else | blocked address, upstream error, policy unavailable | counts toward 5 failures in a row |
+
+- **Audit:** every poll, refused or not, is the agent's call with
+  `via: "cp-on-behalf"` and the `wait_id`, so a skipped poll is visible.
+  An answered poll logs `{url_host, status, bytes}`: the host only, and
+  none for an API resource, because wait URLs can carry tokens in their
+  path or query. A failed fetch logs the fixed detail `fetch_failed`.
 
 ### 6.2 `rest` driver
 
