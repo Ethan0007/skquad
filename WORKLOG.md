@@ -4739,6 +4739,13 @@ D
 - Request 31 rolling days for the Agents and Squads cards. This includes day one of every UTC month and retains activity from the preceding month.
 - Updated `web/src/lib/directory.ts`, the Agents and Squads pages and their tests, and `docs/web-app-ux.md`.
 - In `web`, `npm test -- --maxWorkers=1 src/lib/directory.test.ts src/app/agents/page.jsdom.test.tsx src/app/squads/page.jsdom.test.tsx` passed all 45 tests. ESLint on changed files passed with the TypeScript 6 API because typescript-eslint rejects 7.0. Two existing warnings remain in the Agents tests and Squads page. `git diff --check` passed.
+## 2026-12-20 — Separate navigation, settings pages and preferences
+
+- Group the menu by Work, Governance and Admin. Remember sidebar collapse, provide phone navigation with More and the theme switch, and keep squad owners' scoped audit link.
+- Split Settings into addressable pages, preserve old bookmarks, and show members their granted models read-only.
+- Updated AppShell, the menu and breadcrumb helpers, route handlers, settings panels, resources, audit navigation, tests, globals.css, web README and web-app-ux §§2 and 3.8.
+- Ran Vitest in UTC (173 files, 2,510 tests passed), TypeScript and targeted ESLint with the TypeScript 6 compatibility adapter. Checked both roles and themes, drawer keyboard behaviour, persistence and 17 route and role combinations in Playwright.
+- Moved inherited inline styles from the AI models, Users and Resources pages into the existing notice, field and resource sections of globals.css. The 102 focused tests, targeted ESLint, production build and 10 Playwright layout checks passed.
 ## 2026-12-19 — Refresh organization prompt history after saving (#1137)
 
 - Refresh organization prompt revisions after each successful save so the new revision is available to view and restore immediately.
@@ -4896,3 +4903,51 @@ D
 - Commands: gofmt, go vet, full tool-gateway suite in two parallel parts, gosec at -severity high.
 - Result: all pass. Every poll, refused or not, is audited with via=cp-on-behalf and the wait id, without the URL.
 - Next: open the PR once step 1b (#1200) has merged; then step 2 (control-plane facades behind SKQUAD_WEBSEARCH_VIA_GATEWAY / SKQUAD_WAITFOR_VIA_GATEWAY).
+
+## 2026-12-23 11:36 ACDT — S-510 Sonar: handleFetchOnBehalf cognitive complexity
+- Objective: clear the 1 open SonarQube issue on main da5eb651 (go:S3776, tool-gateway/internal/httpapi/fetchonbehalf.go:118, `handleFetchOnBehalf` 16 > 15; quality gate ERROR). Behaviour unchanged.
+- Files changed: tool-gateway/internal/httpapi/fetchonbehalf.go (+ new fetchonbehalf_parts_test.go).
+  - `waitPollAllowed`: the system-wait rate check. It returns the same invalid_policy 403 and rate_limited 429 as before, with the same audit details.
+  - `onBehalfTarget`: picks the grant, driver and payload (web under the wait grant, or a GET through the named rest resource). It returns a nil grant when the agent has no grant to that resource; the handler then refuses with no_rest_grant, as before. The audit resource still becomes `rest:<id>` only after that check.
+  - `handleFetchOnBehalf` scores 14 in gocognit; main's version scores 16 there too, the same as Sonar.
+  - Tests:
+    - `TestOnBehalfTarget`: web, rest with a grant, and rest without one.
+    - `TestWaitPollAllowed`: allowed, over the rate, the per-agent bucket, and an invalid policy.
+- Commands:
+  - tool-gateway: `go vet ./...`, `go test ./...`, `go mod tidy -diff`, gocognit.
+  - control-plane and operator: `go vet ./...`, `go test ./...`.
+  - web: `npx tsc --noEmit`, `npx vitest run`.
+  - agent-runtime unittest.
+- Result:
+  - Go: all pass, and the tool-gateway has no non-test function over 15.
+  - web: 177 files and 2,521 tests pass.
+  - agent-runtime: the only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally).
+- Next: PR, CI, review by Sherlock.
+
+## 2026-12-23 12:44 ACDT — S-459: ADR-0033 step 2, control plane sends web_search and wait polls to the tool gateway (Claude Code)
+- Objective: behind two settings, both off by default, the control plane forwards web_search to the gateway's /v1/web/search and runs wait_for polls through its on-behalf route (ADR-0033 D6 step 2).
+- Files changed: control-plane config (SKQUAD_WEBSEARCH_VIA_GATEWAY, SKQUAD_WAITFOR_VIA_GATEWAY); httpapi/websearch_gateway.go (forwarding, error mapping) and builtin_tools_handlers.go (switch; the direct path's log drops the request URL, which carries the query); httpapi/wait_gateway.go (gateway fetcher; skipped / stopped / failure outcomes; bearer waits stay direct), wait_for.go (the fetcher gets the whole wait; "Wait stopped" wake title), cmd/api/main.go; storage SkipWaitCheck (memory + Postgres) and domain WaitStatusSkipped; storage/postgres_waits.go FailWaitCheck placeholder fix; chart toolGateway.webSearchViaGateway / waitForViaGateway (default false) and api-server env; docs/tool-gateway.md §6.1b/§6.1c; tests.
+- Commands: go vet; full control-plane suite in three parallel groups, storage against the local Postgres container; gosec -severity high; every Helm CI step.
+- Result: all pass. Found and fixed an old bug: on Postgres, FailWaitCheck numbered its parameters $4/$5 with $3 unused, so every call failed; failed checks were never counted and a wait never auto-disabled. In since S-330 (#325). New tests cover both stores.
+- Next: review; after deploy, turn the two settings on for the k3s test cluster and check a search and a wait live; then step 3 (bearer removal, resource_id on waits, refuse waits on approval-gated resources at creation).
+
+## 2026-12-23 13:11 ACDT — S-512 Sonar: agentWebSearch complexity, duplicated search error, U+FFFD encoding warning
+- Objective: clear the failing quality gate and the scanner's file-encoding warning, as Ross asked. PR scan b454d656 showed 2 issues, and both are on main 3642596f. Behaviour unchanged.
+- Files changed (control-plane/internal/httpapi):
+  - builtin_tools_handlers.go (go:S3776, `agentWebSearch` 18 → 8): three helpers split out.
+    - `webSearchAllowed`: tool config, platform flag, then the agent's grant. Same refusals in the same order.
+    - `searchRequestProblem`: the bad_request message for the trimmed query and maxResults, in the old order.
+    - `searchMaxResults`: the request's value, else the policy's, else the default.
+  - builtin_tools_handlers.go and websearch_gateway.go (go:S1192): "search provider request failed" is the constant `msgSearchProviderFailed`, used in all 5 places.
+  - tool_events_normalise.go: the two literal U+FFFD characters are now `utf8.RuneError`. The scanner read the literal as a decoding error: "Invalid character encountered … line 258" was the cause of the warning. The compiled code is the same.
+  - Tests: new web_search_request_test.go covers `searchRequestProblem`, with the limits and order, and `searchMaxResults`. TestNormaliseToolPath gains an invalid-UTF-8 case for the `ToValidUTF8` line.
+- Commands:
+  - control-plane: `go vet ./...`, `go test ./...`, `go mod tidy -diff`, gocognit.
+  - operator and tool-gateway: `go vet ./...`, `go test ./...`.
+  - web: `npx tsc --noEmit`, `npx vitest run`.
+  - agent-runtime unittest.
+- Result:
+  - Go: all pass. The only control-plane function over 15 in gocognit is RegisterEmbedderGatewayModel (17), which Sonar does not flag.
+  - web: 177 files and 2,521 tests pass.
+  - agent-runtime: the only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally).
+- Next: PR, CI, review by Sherlock. After the merge, check that the main scan has no encoding warning.

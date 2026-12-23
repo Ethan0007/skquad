@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { SettingsTabs, settingsTabFromQuery, type SettingsTab } from "../../components/SettingsTabs";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EmptyState } from "../../components/EmptyState";
 import { Modal, ModalForm } from "../../components/Modal";
@@ -12,8 +11,6 @@ import {
   apiGet,
   apiPatch,
   apiPost,
-  apiPut,
-  ApiError,
   type AIProvider,
 } from "../../lib/api";
 import {
@@ -25,14 +22,11 @@ import {
   formatInUseMessage,
   formatMetadataResult,
   applyProviderMetadata,
-  grantedModelIds,
-  grantDiff,
   groupModelsByProvider,
   inUseConflict,
   isDuplicateModel,
   isPlatformAdmin,
   modelFieldMode,
-  PLATFORM_ADMIN_ROLE,
   parseProviderModels,
   parseProviderModelMetadata,
   PRICING_RATE_KEYS,
@@ -41,7 +35,6 @@ import {
   MAX_CONTEXT_WINDOW,
   type AIModel,
   type AIModelFormValues,
-  type AdminUser,
   type CascadeReport,
   type ModelUsageEntry,
 } from "../../lib/aimodels";
@@ -57,13 +50,7 @@ import {
   TEST_TIMEOUT_MS,
   type TestResult,
 } from "../../lib/providerTest";
-import { OrganizationPromptTab } from "../../components/PromptSettingsTab";
-import { DiagnosticsPanel } from "../../components/DiagnosticsPanel";
-import { PermissionsPanel } from "../../components/PermissionsPanel";
-import { PlatformSettingsTab } from "../../components/PlatformSettingsTab";
-import { NotificationPreferencesPanel } from "../../components/NotificationPreferencesPanel";
 import { DeleteResourceButton } from "../../components/DeleteResourceButton";
-import { PromptTemplatesPanel } from "../../components/PromptTemplatesPanel";
 import { ModelLandscape } from "../../components/ModelLandscape";
 import { ModelsCard, ProviderCard, type ModelGroup } from "../../components/AIModelTables";
 import {
@@ -74,9 +61,7 @@ import {
 } from "../../lib/modelLandscape";
 import { asThinkingLevel, thinkingLevelLabel } from "../../lib/thinking";
 import { useProviderHealth } from "../../lib/useProviderHealth";
-import type { PromptTemplate } from "../../lib/promptTemplates";
 import { Select } from "../../components/Select";
-
 
 // S-180: shared one-line status shown next to the pre-save Test buttons.
 type TestState = "idle" | "testing" | "done";
@@ -96,30 +81,6 @@ function TestStatus({ state, result }: { readonly state: TestState; readonly res
   return null;
 }
 
-// resolveSettingsTab maps the requested tab onto a tab the caller may see:
-// admins never get the standalone providers tab (it is merged into
-// "ai-models"), non-admins never get the admin-only tabs. Extracted from
-// SettingsPage for cognitive complexity (S-126 / S3776).
-const ADMIN_ONLY_TABS: ReadonlySet<Tab> = new Set<Tab>([
-  "ai-models",
-  "users",
-  "organization",
-  "templates",
-  "diagnostics",
-  "platform",
-]);
-
-function resolveSettingsTab(tab: Tab, isAdmin: boolean): Tab {
-  if (isAdmin) {
-    return tab === "providers" ? "ai-models" : tab;
-  }
-  // S-PROMPT WP4: the organization prompt tier is platform-admin only
-  // (mirrors requirePlatformAdmin on PUT /settings/prompt).
-  // S-204: the standalone built-in-tools tab is gone — built-in tools
-  // are managed on the unified Resources > Tools panel.
-  return ADMIN_ONLY_TABS.has(tab) ? "providers" : tab;
-}
-
 function errorMessage(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback;
 }
@@ -129,121 +90,44 @@ function duplicateModelMessage(err: unknown): string {
   return `Duplicate model: ${detail}`;
 }
 
-// S-103: DeleteResourceButton moved to components/DeleteResourceButton.tsx
-// (shared with the S-204 tool configuration page).
-
-// S-416: the tab list and bar live in components/SettingsTabs (shared with
-// /settings/resources).
-type Tab = SettingsTab;
-
-// S-204 follow-up: Resources is no longer an in-page tab — it lives on
-// real routes (/settings/resources + /settings/resources/<type>) so
-// breadcrumb levels like "Resources" and "Tools" resolve instead of 404.
-
-export default function SettingsPage() {
+export default function AIModelsPage() {
   const { user } = useAuth();
-  const [tab, setTab] = useState<Tab>("providers");
-  // S-416: /settings?tab=<id> opens that tab (the Resources page links
-  // back this way); switching tabs keeps the address in step.
-  useEffect(() => {
-    const fromQuery = settingsTabFromQuery(window.location.search);
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (fromQuery) setTab(fromQuery);
-  }, []);
-  const selectTab = (next: Tab) => {
-    setTab(next);
-    window.history.replaceState(window.history.state, "", `/settings?tab=${next}`);
-  };
   const isAdmin = isPlatformAdmin(user?.role);
-  // WP6 (S-111): AI Models + Access are admin-only surfaces. The tab
-  // buttons are not rendered for non-admins at all (not just disabled),
-  // and the content render is gated again as defence in depth.
-  // S-128: providers + AI models are merged into one admin "AI Models"
-  // tab. Admins never get the standalone providers tab (it maps to the
-  // merged hierarchy view); non-admins keep the read-only providers
-  // list and never see the merged tab.
-  const activeTab: Tab = resolveSettingsTab(tab, isAdmin);
-
   return (
     <>
-      <h1 className="page-title">Settings</h1>
-      <SettingsTabs activeTab={activeTab} isAdmin={isAdmin} onSelect={selectTab} />
-
+      <h1 className="page-title">AI models</h1>
       {!isAdmin ? (
-        <div className="notice" style={{ marginBottom: "var(--space-4)" }}>
-          You are signed in as <strong>{user?.role ?? "user"}</strong>. Registering or changing providers and
-          resources requires the <strong>platform_admin</strong> role.
-        </div>
+        <p className="notice">You can view the models granted to you. Ask a platform admin to change your access.</p>
       ) : null}
-
-      {renderTabContent(activeTab, isAdmin)}
+      <ModelHierarchy key={isAdmin ? "admin" : "member"} isAdmin={isAdmin} />
     </>
   );
 }
 
-// S-158: admin-managed prompt templates. S-214: refresh instead of a
-// full page reload after mutations.
-function PromptTemplatesTab() {
-  const list = useApi<PromptTemplate[]>("/prompt-templates", 0);
-  return (
-    <PromptTemplatesPanel
-      templates={list.data ?? []}
-      loading={list.loading}
-      onChanged={() => list.refresh()}
-    />
-  );
-}
-
-// ProvidersTab is the member view of the provider registry (admins get
-// the AI models tab instead): read-only cards, no health probe (the
-// probe is admin-only).
-function ProvidersTab() {
-  const providers = useApi<AIProvider[]>("/registry/ai-providers", 60000);
-  const items = providers.data || [];
-
-  return (
-    <section>
-      <div className="section-head">
-        <h2>AI providers</h2>
-      </div>
-      {providers.error ? <div className="notice error">{providers.error}</div> : null}
-      {items.length === 0 && !providers.loading ? (
-        <EmptyState title="No AI providers registered" hint="Agents fall back to the platform default until a provider exists." />
-      ) : (
-        <div className="provider-cards provider-cards-grid">
-          {items.map((p) => (
-            <ProviderCard key={p.id} provider={p} models={[]} />
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
-
-// S-401 — the admin AI models tab (design canvas "Settings, AI providers
+// S-401 — AI models (design canvas "Settings, AI providers
 // and models"): the model landscape beside the provider cards (health
 // and probe latency), then one Models card with a table per provider.
 // Pricing stays on the models (ADR-0010 D8); providers hold credentials.
-function ModelHierarchyTab() {
+function ModelHierarchy({ isAdmin }: { readonly isAdmin: boolean }) {
   const { token } = useAuth();
   const providers = useApi<AIProvider[]>("/registry/ai-providers", 60000);
-  const models = useApi<AIModelWithUsage[]>(AI_MODELS_USAGE_PATH, 60000);
+  const models = useApi<AIModelWithUsage[]>(isAdmin ? AI_MODELS_USAGE_PATH : "/models/me", 60000);
   const [editingProvider, setEditingProvider] = useState<AIProvider | null>(null);
   const [creatingProvider, setCreatingProvider] = useState(false);
   const [editingModel, setEditingModel] = useState<AIModel | null>(null);
   const [creatingModel, setCreatingModel] = useState(false);
   const [report, setReport] = useState("");
-  const { health, recheck } = useProviderHealth(providers.data ?? undefined, true);
+  const { health, recheck } = useProviderHealth(providers.data ?? undefined, isAdmin);
 
-  const providerList = providers.data || [];
-  const modelList = models.data || [];
+  const providerList = useMemo(() => providers.data ?? [], [providers.data]);
+  const modelList = useMemo(() => models.data ?? [], [models.data]);
   const { groups, orphans } = groupModelsByProvider(providerList, modelList);
   const loading = providers.loading || models.loading;
   const landscape = useMemo(() => buildLandscape(providerList, modelList), [providerList, modelList]);
   const colors = useMemo(() => providerColors(providerList, modelList), [providerList, modelList]);
   const maxContext = Math.max(0, ...modelList.map((m) => m.context_window || 0));
   const modelGroups: ModelGroup[] = [
-    ...groups.map((g) => ({
+    ...groups.filter((g) => isAdmin || g.models.length > 0).map((g) => ({
       id: g.provider.id,
       name: g.provider.name,
       color: colors.get(g.provider.id),
@@ -334,24 +218,24 @@ function ModelHierarchyTab() {
     );
   }
 
-  const empty = groups.length === 0 && orphans.length === 0 && !loading;
+  const empty = modelList.length === 0 && !loading && !providers.error && !models.error && (!isAdmin || groups.length === 0);
 
   return (
     <section className="ai-models">
       {report ? (
-        <output className="notice" aria-live="polite" style={{ display: "block", marginBottom: "var(--space-4)" }}>
+        <output className="notice page-notice" aria-live="polite">
           {report}
-          <button type="button" className="btn btn-sm" style={{ marginLeft: 8 }} onClick={() => setReport("")}>
+          <button type="button" className="btn btn-sm" onClick={() => setReport("")}>
             Dismiss
           </button>
         </output>
       ) : null}
       {providers.error ? <div className="notice error">{providers.error}</div> : null}
       {models.error ? <div className="notice error">{models.error}</div> : null}
-      {empty ? (
+      {empty && isAdmin ? (
         <EmptyState
           title="No AI models registered"
-          hint="Register a provider (credential holder), then add its models. Models are the unit granted to users under Access."
+          hint="Register a provider, then add its models. Grant model access on the Users page."
           action={
             <button type="button" className="btn" onClick={() => setCreatingProvider(true)}>
               + Register provider
@@ -359,6 +243,7 @@ function ModelHierarchyTab() {
           }
         />
       ) : null}
+      {empty && !isAdmin ? <EmptyState title="No models granted" hint="Ask a platform admin for access to a model." /> : null}
       {empty ? null : (
         <div className="ai-models-top">
           <section className="panel-card landscape-card" aria-labelledby="landscape-title">
@@ -373,9 +258,11 @@ function ModelHierarchyTab() {
           <section className="provider-cards" aria-labelledby="providers-title">
             <div className="provider-cards-head">
               <h2 id="providers-title">Providers</h2>
-              <button type="button" className="btn btn-sm" onClick={() => setCreatingProvider(true)}>
-                + Register provider
-              </button>
+              {isAdmin ? (
+                <button type="button" className="btn btn-sm" onClick={() => setCreatingProvider(true)}>
+                  + Register provider
+                </button>
+              ) : null}
             </div>
             {providerList.map((p) => (
               <ProviderCard
@@ -384,7 +271,7 @@ function ModelHierarchyTab() {
                 models={(groups.find((g) => g.provider.id === p.id)?.models ?? []) as AIModelWithUsage[]}
                 health={health[p.id]}
                 color={colors.get(p.id)}
-                actions={providerActions(p)}
+                actions={isAdmin ? providerActions(p) : undefined}
               />
             ))}
           </section>
@@ -395,15 +282,17 @@ function ModelHierarchyTab() {
           <h2 id="models-title">
             Models <span className="section-count">{modelList.length}</span>
           </h2>
-          <button type="button" className="btn btn-primary" onClick={() => setCreatingModel(true)}>
-            + Register model
-          </button>
+          {isAdmin ? (
+            <button type="button" className="btn btn-primary" onClick={() => setCreatingModel(true)}>
+              + Register model
+            </button>
+          ) : null}
         </div>
         {modelGroups.length > 0 ? (
-          <ModelsCard groups={modelGroups} maxContext={maxContext} actions={modelActions} />
+          <ModelsCard groups={modelGroups} maxContext={maxContext} actions={isAdmin ? modelActions : undefined} />
         ) : null}
       </section>
-      {(creatingModel || editingModel) && (
+      {isAdmin && (creatingModel || editingModel) && (
         <AIModelModal
           model={editingModel}
           providers={providerList}
@@ -418,7 +307,7 @@ function ModelHierarchyTab() {
           }}
         />
       )}
-      {(creatingProvider || editingProvider) && (
+      {isAdmin && (creatingProvider || editingProvider) && (
         <ProviderModal
           provider={editingProvider}
           onClose={() => {
@@ -473,7 +362,7 @@ function DeleteAIModelButton({ model, onDeleted }: { readonly model: AIModel; re
         Delete
       </button>
       {error ? (
-        <span className="notice error" role="alert" style={{ marginLeft: 8 }}>
+        <span className="notice error" role="alert">
           {error}
         </span>
       ) : null}
@@ -784,7 +673,7 @@ function AIModelModal({
             />
             {/* S-208: prefill context window + pricing from the provider's
                 model metadata. Empty fields only; never fabricated. */}
-            <span style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4 }}>
+            <span className="field-actions">
               <button
                 type="button"
                 className="btn btn-sm"
@@ -917,293 +806,6 @@ function AIModelModal({
           </span>
         </label>
       </ModalForm>
-    </Modal>
-  );
-}
-
-// WP6 (S-111) — Access tab: platform role management + per-user AI model
-// grants (ADR-0010 D3).
-// Removals from the grant set are guarded server-side (409 in_use); the
-// force retry is always an explicit second click so running agents are
-// never silently orphaned (D9).
-// Role changes are app-managed (PATCH /users/{id}/role): the last
-// platform admin cannot be demoted (409 last_admin) and every change is
-// audited server-side.
-function UsersTab() {
-  const { user: me } = useAuth();
-  const users = useApi<AdminUser[]>("/users", 60000);
-  const [selected, setSelected] = useState<AdminUser | null>(null);
-  const [savedNote, setSavedNote] = useState("");
-  const items = users.data || [];
-
-  return (
-    <section>
-      <div className="section-head">
-        <h2>Users</h2>
-      </div>
-      {users.error ? <div className="notice error">Could not load users: {users.error}</div> : null}
-      {savedNote ? (
-        <output className="notice" aria-live="polite">
-          {savedNote}
-        </output>
-      ) : null}
-      {items.length === 0 && !users.loading ? (
-        <EmptyState title="No users found" hint="People appear here after they first sign in." />
-      ) : (
-        <div className="entity-list">
-          {items.map((u) => (
-            <div key={u.id} className="entity-row user-row">
-              <div className="entity-main">
-                <span className="entity-title">
-                  {u.name || u.email}
-                  {me?.id === u.id ? <span className="entity-meta"> (you)</span> : null}
-                  <span className={`tag${u.role === PLATFORM_ADMIN_ROLE ? " tag-accent" : ""}`}>{roleLabel(u.role)}</span>
-                </span>
-                <span className="entity-meta">{u.email}</span>
-              </div>
-              <div className="entity-side user-row-actions">
-                <RoleControl
-                  user={u}
-                  isSelf={me?.id === u.id}
-                  onChanged={() => {
-                    users.refresh();
-                  }}
-                />
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => {
-                    setSavedNote("");
-                    setSelected(u);
-                  }}
-                >
-                  Manage models
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-      {selected ? (
-        <GrantDialog
-          key={selected.id}
-          user={selected}
-          onClose={() => setSelected(null)}
-          onSaved={() => {
-            setSavedNote(`Model access saved for ${selected.name || selected.email}.`);
-            setSelected(null);
-          }}
-        />
-      ) : null}
-    </section>
-  );
-}
-
-// S-475: the platform role in words, not its code.
-function roleLabel(role: string | undefined): string {
-  if (role === PLATFORM_ADMIN_ROLE) return "Platform admin";
-  if (role === "user" || !role) return "Member";
-  return role;
-}
-
-// RoleControl promotes/demotes a user's Layer-1 platform role.
-// Every change goes through an explicit confirm dialog; the server's
-// 409 last_admin guard is surfaced as a plain-language message.
-function RoleControl({
-  user,
-  isSelf,
-  onChanged,
-}: {
-  readonly user: AdminUser;
-  readonly isSelf: boolean;
-  readonly onChanged: () => void;
-}) {
-  const { token } = useAuth();
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const isAdminUser = user.role === PLATFORM_ADMIN_ROLE;
-  const targetRole = isAdminUser ? "user" : PLATFORM_ADMIN_ROLE;
-
-  async function apply() {
-    setBusy(true);
-    setError("");
-    try {
-      await apiPatch(`/users/${user.id}/role`, token, { role: targetRole });
-      setConfirming(false);
-      onChanged();
-    } catch (err) {
-      setConfirming(false);
-      if (err instanceof ApiError && err.status === 409) {
-        setError("Last platform admin — demoting this account would lock everyone out.");
-      } else {
-        setError(errorMessage(err, "role change failed"));
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const label = isAdminUser ? "Demote" : "Make admin";
-  let confirmBody: string;
-  if (isSelf) {
-    confirmBody = "You are changing your OWN role. You will lose access to this admin surface immediately.";
-  } else if (isAdminUser) {
-    confirmBody = `Remove platform admin from ${user.name || user.email}? They keep their squads, agents and model grants.`;
-  } else {
-    confirmBody = `Give ${user.name || user.email} full platform admin (user management, model grants, registry writes)?`;
-  }
-
-  return (
-    <>
-      <button
-        type="button"
-        className={`btn btn-sm${isAdminUser ? " btn-danger" : ""}`}
-        disabled={busy}
-        onClick={() => setConfirming(true)}
-      >
-        {label}
-      </button>
-      {error ? (
-        <span className="notice error" role="alert" style={{ marginLeft: 8 }}>
-          {error}
-        </span>
-      ) : null}
-      {confirming ? (
-        <ConfirmDialog
-          title={`${label} ${user.name || user.email}?`}
-          body={confirmBody}
-          confirmLabel={label}
-          onConfirm={async () => {
-            await apply();
-          }}
-          onClose={() => setConfirming(false)}
-        />
-      ) : null}
-    </>
-  );
-}
-
-// S-475: model access is a dialog with a compact checklist; the footer
-// counts what will change, and Save closes it.
-function GrantDialog({
-  user,
-  onClose,
-  onSaved,
-}: {
-  readonly user: AdminUser;
-  readonly onClose: () => void;
-  readonly onSaved: () => void;
-}) {
-  const { token } = useAuth();
-  const allModels = useApi<AIModel[]>("/ai-models?status=active", 60000);
-  const granted = useApi<AIModel[]>(`/users/${user.id}/models`, 0);
-  const [desired, setDesired] = useState<string[] | null>(null);
-  const [usage, setUsage] = useState<ModelUsageEntry[] | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const who = user.name || user.email;
-
-  const currentIds = granted.data ? grantedModelIds(granted.data) : [];
-  const effective = desired ?? currentIds;
-  const diff = desired === null ? { added: [], removed: [] } : grantDiff(currentIds, desired);
-  const dirty = diff.added.length + diff.removed.length > 0;
-
-  function toggle(modelId: string) {
-    setDesired((d) => {
-      const base = d ?? currentIds;
-      return base.includes(modelId) ? base.filter((id) => id !== modelId) : [...base, modelId];
-    });
-  }
-
-  async function save(force: boolean) {
-    setBusy(true);
-    setError("");
-    try {
-      await apiPut(withForce(`/users/${user.id}/models`, force), token, { model_ids: effective });
-      setUsage(null);
-      onSaved();
-    } catch (err) {
-      const conflict = inUseConflict(err);
-      if (conflict && !force) {
-        setUsage(conflict);
-      } else {
-        setError(err instanceof Error ? err.message : "save failed");
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const models = allModels.data || [];
-  const footer = (
-    <>
-      <span className="entity-meta grant-summary">
-        {dirty
-          ? `${diff.added.length} adding · ${diff.removed.length} removing`
-          : `${effective.length} of ${models.length} granted`}
-      </span>
-      <button type="button" className="btn" onClick={onClose}>
-        Cancel
-      </button>
-      <button
-        type="button"
-        className="btn btn-primary"
-        disabled={!dirty || busy || granted.loading}
-        onClick={() => {
-          save(false);
-        }}
-      >
-        Save grants
-      </button>
-    </>
-  );
-
-  return (
-    <Modal title={`Models for ${who}`} onClose={onClose} footer={footer}>
-      <p className="modal-intro">{who} can choose these models for the agents in their squads.</p>
-      {granted.error ? <div className="notice error">{granted.error}</div> : null}
-      {allModels.error ? <div className="notice error">{allModels.error}</div> : null}
-      {error ? (
-        <div className="notice error" role="alert">
-          {error}
-        </div>
-      ) : null}
-      {models.length === 0 && !allModels.loading ? (
-        <EmptyState title="No active AI models" hint="Register models under AI Models first." />
-      ) : (
-        <ul className="grant-list">
-          {models.map((m) => (
-            <li key={m.id}>
-              <label className="grant-row">
-                <input
-                  type="checkbox"
-                  checked={effective.includes(m.id)}
-                  onChange={() => toggle(m.id)}
-                  disabled={busy}
-                />
-                <span className="grant-name">{m.display_name || m.model_name}</span>
-                <span className="grant-id">{m.model_name}</span>
-                <span className="grant-caps">
-                  {m.supports_tools ? <span className="tag">tools</span> : null}
-                  {m.supports_vision ? <span className="tag">vision</span> : null}
-                </span>
-              </label>
-            </li>
-          ))}
-        </ul>
-      )}
-      {usage !== null ? (
-        <ConfirmDialog
-          title={`Remove grants for ${who}?`}
-          body={formatInUseMessage(usage)}
-          confirmLabel="Revoke and converge keys"
-          onConfirm={async () => {
-            await save(true);
-          }}
-          onClose={() => setUsage(null)}
-        />
-      ) : null}
     </Modal>
   );
 }
@@ -1362,41 +964,4 @@ function ProviderModal({
       </ModalForm>
     </Modal>
   );
-}
-
-// S-189/S3776: content dispatch extracted from SettingsPage.
-function renderTabContent(activeTab: Tab, isAdmin: boolean) {
-  if (isAdmin) {
-    switch (activeTab) {
-      case "ai-models":
-        return <ModelHierarchyTab />;
-      case "users":
-        return <UsersTab />;
-      case "organization":
-        return <OrganizationPromptTab />;
-      case "templates":
-        return <PromptTemplatesTab />;
-      case "diagnostics":
-        return <DiagnosticsPanel />;
-      case "platform":
-        return <PlatformSettingsTab />;
-      case "permissions":
-        return <PermissionsPanel isAdmin />;
-      case "notifications":
-        return <NotificationPreferencesPanel />;
-      default:
-        return null;
-    }
-  }
-  if (activeTab === "providers") {
-    return <ProvidersTab />;
-  }
-  if (activeTab === "notifications") {
-    return <NotificationPreferencesPanel />;
-  }
-  // TG-8 slice D: owner-facing approval surfaces (server scopes by caller).
-  if (activeTab === "permissions") {
-    return <PermissionsPanel isAdmin={false} />;
-  }
-  return null;
 }
