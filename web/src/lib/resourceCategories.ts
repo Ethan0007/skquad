@@ -1,13 +1,4 @@
-// S-204 follow-up: resource category catalog for the real
-// /settings/resources route tree.
-//
-// Before this change the Resources surface lived only as a client-side
-// tab inside /settings, so breadcrumb links like /settings/resources and
-// /settings/resources/tools 404'd. These categories back both the
-// Resources index page and the generic /settings/resources/[type]
-// page, and the list is the allowlist the dynamic route validates
-// against (unknown types render a 404, not an arbitrary registry call).
-
+// Resource categories for the /resources route tree.
 export type ResourceCategory = {
   readonly key: string;
   readonly label: string;
@@ -15,7 +6,7 @@ export type ResourceCategory = {
 };
 
 // RESOURCE_CATEGORIES is the canonical ordering shown on the
-// /settings/resources index (mirrors the old Settings tab order).
+// /resources index (mirrors the old Settings tab order).
 export const RESOURCE_CATEGORIES: readonly ResourceCategory[] = [
   { key: "skills", label: "Skills", description: "Reusable capabilities agents can install." },
   { key: "tools", label: "Tools", description: "Built-in and registered tools — pick a tool to configure it." },
@@ -34,5 +25,5 @@ export function findResourceCategory(key: string | undefined): ResourceCategory 
 
 // resourceCategoryHref is the real route for a category page.
 export function resourceCategoryHref(key: string): string {
-  return `/settings/resources/${encodeURIComponent(key)}`;
+  return `/resources/${encodeURIComponent(key)}`;
 }
