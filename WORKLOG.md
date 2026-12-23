@@ -4734,11 +4734,30 @@ D
   - agent-runtime: 1,001 tests pass. The 2 ShutdownDrainTest errors need fastapi, which is not installed locally.
 - Next: PR, CI, review by Sherlock.
 
+## 2026-12-20 — Separate navigation, settings pages and preferences
+
+- Group the menu by Work, Governance and Admin. Remember sidebar collapse, provide phone navigation with More and the theme switch, and keep squad owners' scoped audit link.
+- Split Settings into addressable pages, preserve old bookmarks, and show members their granted models read-only.
+- Updated AppShell, the menu and breadcrumb helpers, route handlers, settings panels, resources, audit navigation, tests, globals.css, web README and web-app-ux §§2 and 3.8.
+- Ran Vitest in UTC (173 files, 2,510 tests passed), TypeScript and targeted ESLint with the TypeScript 6 compatibility adapter. Checked both roles and themes, drawer keyboard behaviour, persistence and 17 route and role combinations in Playwright.
+- Moved inherited inline styles from the AI models, Users and Resources pages into the existing notice, field and resource sections of globals.css. The 102 focused tests, targeted ESLint, production build and 10 Playwright layout checks passed.
 ## 2026-12-19 — Explain the scope of Delete all in filtered notifications
 
 - Describe hidden read notifications in the confirmation when Unread only is active. Keep the exact count in the unfiltered view. (#1122)
 - Updated `docs/web-app-ux.md`, `app/notifications/page.jsdom.test.tsx`, `app/notifications/page.tsx`.
 - From `web`, `vitest run --maxWorkers=1 src/app/notifications/page.jsdom.test.tsx` passed all 22 tests. `git diff --check` passed.
+
+## 2026-12-19 — Refresh organization prompt history after saving (#1137)
+
+- Refresh organization prompt revisions after each successful save so the new revision is available to view and restore immediately.
+- Updated `PromptSettingsTab.tsx`, `PromptSettingsTab.jsdom.test.tsx`, `PromptRevisionsPanel.tsx` and `docs/web-app-ux.md`.
+- In `web`, `npm test -- --maxWorkers=1 'PromptSettingsTab.jsdom.test.tsx' 'PromptRevisionsPanel.jsdom.test.tsx'` passed all 5 tests. ESLint passed for the changed source files with a local TypeScript 6 preload for typescript-eslint compatibility.
+## 2026-12-19 — Diagnostics failure windows (#1139)
+
+- Use final failure time for the inclusive dead-letter filters and newest-first ordering before the limit. Fall back to creation for older rows. The last-day count shares the filter’s minute boundary.
+- Updated the control-plane dead-letter filter docs, memory and Postgres stores, shared window tests, web diagnostics helpers and tests, and the API and web UX docs.
+- Focused `go test -p 2` storage and HTTP tests and `go vet -p 2 ./...` passed. The standard Postgres fixture skipped without a test URL. The four storage cases also passed against an isolated PostgreSQL 17 messages table. All 22 failures in a Windows `go test -p 2 ./...` run reproduced on the unchanged control plane.
+- In `web`, `npm test -- --maxWorkers=1 src/lib/diagnostics.test.ts src/components/DiagnosticsPanel.jsdom.test.tsx src/lib/inbox.test.ts` passed all 27 tests. ESLint passed using the TypeScript 6 API because typescript-eslint rejects 7.0.
 
 ## 2026-12-21 11:22 ACDT — Leader badge in ink, not accent (Claude Code)
 - Ross asked for the Leader badge to be black in light mode and white in dark mode, instead of the orange accent.
@@ -4771,4 +4790,178 @@ D
   - web: tsc clean; 175 files and 2,502 tests pass. eslint reports only the `FormEvent` deprecations on lines this change does not touch.
   - Go: vet and tests pass.
   - agent-runtime: the only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally).
+- Next: PR, CI, review by Sherlock.
+
+## 2026-12-21 12:01 ACDT — S-501: land external PR #1114 and add its threat-model entry (Claude Code)
+- Objective: merge the token sign-in mode (ADR-0032, #1114) at Ross's request, and add the threat-model entry its review asked for.
+- Files changed: docs/security-threat-model.md (T18 and the traceability row). PR #1186 landed #1114: its commit unchanged, merges of main (WORKLOG conflicts only) and a `#nosec G101` note on the public audience name (gosec does not run on fork PRs).
+- Commands: on the merged code, go vet, control-plane tests, chart checks, web tsc and vitest (2494 pass), gosec on config and httpapi; chart RBAC read to confirm no component may create ServiceAccount tokens; internal names; docs freshness.
+- Result: PR opened for the threat-model entry; not merged. Token mode is opt-in: installs on `oidc` render nothing new.
+- Next: review; deploy #1186 with the next image build.
+
+## 2026-12-23 01:17 ACDT — S-504 Agent-to-agent messages name their sender (#1191) (Claude Code)
+- Objective: fix #1191. When Bob messaged Albert with `send_message`, Albert's thread showed the message under "Albert", and Albert's model took it for the owner's unless Bob wrote "Bob here".
+- Cause: the web chat row named every agent-authored message after the page's agent and ignored `from_display`. The runtime labeled a squad mate's message with the sender's ID only (the roster in the prompt has names, no IDs), and replayed earlier squad-mate messages in history as `assistant` turns, i.e. as the agent's own words. `chat.ts` also counted a squad mate's message as this agent's reply, so a consult answer carrying the user's thread id could release the composer early.
+- Files changed: agent-runtime/skquad_runtime/runtime.py (+tests): `from_agent` and `message_type` on the inbox label, a roster note saying such messages come from that squad mate, history roles by sender. web/src/lib/chat.ts (+tests): `isOwnAgentMessage` (agent reply addressed to itself), `isSquadMateMessage`, `agentSenderName`; queue, answer order and context size use own replies only. Agent page chat row shows the sender's name (+jsdom test). docs/collaboration-messaging.md.
+- Commands: agent-runtime unittest (1006 tests; only the 2 ShutdownDrainTest tests error, fastapi not installed locally); web `npx vitest run` (175 files, 2,507 tests pass), `npx tsc --noEmit` clean. New tests fail on the old code.
+- Result: PR for review. Runtime and web change independently; no API or chart change.
+- Next: review and deploy (agent-runtime image and web) by Sherlock.
+
+## 2026-12-23 02:32 ACDT — S-441 Image scan: ignore npm's bundled http-cache-semantics in agent-full (Claude Code)
+- Objective: Image scan has failed on main since 2026-12-22 14:07 UTC (runs 51077790765, 51080451871, 51098166715). The only finding is in skquad-agent-full: GHSA-f27v-pv5m-c5g6 (CVE-2026-93750, High, fixed in 4.3.0) in http-cache-semantics 4.2.0 under /usr/local/lib/node_modules/npm/. The advisory dates from 2026-09; GitHub updated it 2026-12-21 18:23 UTC. The scheduled scan at 2026-12-22 00:59 UTC used the 2026-12-21 Grype DB and passed; the 2026-12-22 DB flags it. No image or code change caused it.
+- Files changed: .grype.yaml: an ignore pinned to the advisory, the package version and npm's folder, with the reason. npm uses the package only through make-fetch-happen, for its own cache in the agent's ~/.npm; the advisory needs a cache shared between clients. npm 10.9.11 (Node 22) still bundles 4.2.0; npm 11.21.3 and 12.2.3 bundle 4.3.0.
+- Commands: gh run view --log-failed; the Grype report artifacts of the failing and the last passing run; GitHub advisory API; package-lock.json of npm v10.9.11, v11.21.3, v12.2.3 and main.
+- Result: PR for review; the PR's own Image scan run tests the ignore.
+- Next: review and merge by Sherlock. No deploy: CI config only.
+## 2026-12-23 02:36 ACDT — S-505 Sonar: nullish coalescing in agentSenderName
+- Objective: clear the 1 open SonarQube issue on main ec4096a2 (typescript:S6606, quality gate ERROR). Behaviour unchanged.
+- Files changed: web/src/lib/chat.ts (+test). `agentSenderName` no longer uses `msg.from_display || "Another agent"`; it falls back to "Another agent" with an explicit check. A plain `??` would have shown an empty name for `""`, while actorDisplay treats an empty display name as no name. The test adds the `""` case.
+- Commands:
+  - web: sonarjs eslint on chat.ts, `npx tsc --noEmit`, `npx vitest run`.
+  - control-plane and operator: `go vet ./...`, `go test ./...`, gocognit.
+  - agent-runtime unittest.
+- Result:
+  - web: eslint clean, tsc clean, 175 files and 2,507 tests pass.
+  - Go: all pass.
+  - agent-runtime: the only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally).
+- Next: PR, CI, review by Sherlock.
+
+## 2026-12-23 03:03 ACDT — S-506 Agents stop making up a squad mate's answer (Claude Code)
+- Objective: in the S-504 live check, runner consulted checker with send_message and wrote "Checker replied: ..." in the same reply, about 20 s before checker answered. When the real answer arrived, runner's next turn repeated it as its own words.
+- Cause: the send_message result said only "sent consult message to checker (message <id>)"; nothing told the model the answer comes later. One reply held both the "I will wait" note and the invented answer, so the S-195 continue nudge was not involved.
+- Files changed: agent-runtime/skquad_runtime/builtin_tools.py (+tests): the result says what happens next (consult: not answered yet, arrives as a new message in a new turn, do not guess or report it; delegate: not started; ping/reply: no answer expected); the description says the result never holds the answer. runtime.py: the roster note says a reply is the answer to the agent's own consult, to pass on to the owner naming who gave it. docs/collaboration-messaging.md.
+- Commands: agent-runtime unittest (1009 tests; only the 2 ShutdownDrainTest tests error, fastapi not installed locally).
+- Result: PR for review; agent-runtime image only. Prompt text, so the live check (runner -> checker) is the real test.
+- Next: review and agent-runtime deploy by Sherlock, then the live check.
+
+## 2026-12-23 02:44 ACDT — S-459: ADR-0033, built-in tools that reach the internet run in the tool gateway (Claude Code)
+- Objective: Ross re-scoped S-459 (ADR-0029 rule 1: the control plane's own calls go out directly; agent-steered traffic takes a governed path). Item 4 moves web_search and the wait_for polls to the tool gateway and drops the CP's direct web_fetch path. Design agreed with Sherlock first, with his five additions: the via=cp-on-behalf audit marker, a strict on-behalf body, one netguard check, hash-only query audit, rate-limit and grant-revoked kept out of the failure count. It also retires the agent-supplied wait_for bearer, which is stored in plain text in waits.bearer. Ross decided installs without a gateway stay supported (degraded condition, three tools unavailable).
+- Files changed: docs/adr/0033-internet-tools-in-tool-gateway.md (new), docs/adr/README.md (index row), WORKLOG.md.
+- Commands: read the code paths (agentWebSearch, wait_for.go poller and fetchGuarded, webfetch_proxy.go facade, gateway handleWebFetch and findGrant, tool_events CALL_FIELDS); checked ADR links; internal names; docs freshness.
+- Result: ADR proposed in PR #1195. Sherlock's review: wait polls and search get grant types of their own (wait, search) instead of web resources refused by id. Groot's counts on the k3s test cluster: waits empty; no pre-#536 chat rows with a wait_for bearer. Rate-limit key stated (per agent on its system-wait grant).
+- Next: review of the ADR; then step 1 (gateway search driver + on-behalf route); items 1-3 of S-459 in their own PRs.
+## 2026-12-23 03:22 ACDT — S-507 Browsers at once is a squad setting (Claude Code)
+- Objective: Ross asked for the per-squad browser limit to be a property of the squad, set in its Settings. Minions has 5 browser agents and the platform-wide chart value `browserService.perAgent.maxPerSquad` is 3, so an agent woken while 3 others were busy showed "Browser error" (reason quota, BrowserQuota event) and ran without a browser.
+- Design: like the ADR-0029 egress settings, the value lives in the squad's operating model (`browsers.max_at_once`, 1-10, unset = platform default) and reaches the operator on the Squad resource. No migration, no CRD change.
+- Files changed: control-plane: `domain/squad_browsers.go`, `GET/PUT /squads/{id}/browsers` (owner or platform admin, audited `squad_browsers.set`), `SetSquadBrowsers` in both stores, `PATCH /squads/{id}` keeps the stored value, `POST /squads` checks it, config `SKQUAD_BROWSER_MAX_PER_SQUAD` for the default shown. operator: the browser cap and the squad quota room use the squad's value, else the env value. chart: the API server gets `SKQUAD_BROWSER_MAX_PER_SQUAD` from the same value (check script asserts they match). web: "Browsers" section in squad Settings. Drill `browser-squad-cap` honours squad caps. Docs: api-design, browser-per-agent, operator-runbook.
+- Commands: control-plane `go test ./...` with a local pgvector Postgres (all pass, incl. the new Postgres store test); operator `go test ./...` (pass); `go vet`, gofmt on touched files; web `npx vitest run` (177 files, 2,519 tests pass), `npx tsc --noEmit` clean; `helm lint`; `scripts/check_browser_per_agent_template.sh` (all pass).
+- Result: PR for review. Chart/image skew: the new env is ignored by the old API server; the old operator ignores `browsers` in the operating model; the new operator falls back to the env value.
+- Next: review, deploy api-server + operator + web, then set Minions to 5 and check the Browser chips.
+
+## 2026-12-23 03:30 ACDT — S-459: ADR-0033 step 1a, search and wait grants in the control plane (Claude Code)
+- Objective: groundwork for moving web_search and the wait_for polls to the tool gateway (ADR-0033), with no change in behaviour: the gateway image that uses it comes in step 1b.
+- Files changed:
+  - shared/search (moved from control-plane/internal/search, so the gateway can use the providers; package comment updated);
+  - control-plane: domain ResSearch/ResWait; migration 0092 (type check, system-search ...0004 and system-wait ...0005); memory seed and dev-mode wiring; derived grants in the policy snapshot (httpapi/derived_grants.go: built-in grant + platform flag + active resource; search config merges provider/timeout/max_results from the web_search policy); grant requests on both refused (409 system_resource_follows_builtin); tests;
+  - docs: tool-gateway.md 6.1a, data-model.md type list (exec was missing too).
+- Commands: go build/vet; control-plane tests in three parallel groups, storage against the local s457-pg Postgres (migration 0092 applied; rows checked); shared/search tests.
+- Result: all pass. Older gateways ignore grant types they don't route, so this ships before the gateway.
+- Next: review; step 1b (gateway search driver, on-behalf route, wait type).
+
+## 2026-12-23 03:30 ACDT — S-508 Squad Settings: Access grants section matches the other settings cards (Claude Code)
+- Objective: the Access grants section looked unlike the rest of squad Settings: an extra padded inner box, a full-width stretched checkbox per permission (the global `.field input` width rule), raw tokens (talk/add_task/ping), and a large centred empty state.
+- Files changed: web/src/components/SquadAccessGrantsPanel.tsx (+jsdom test): a plain settings card with a settings-table (plain permission words, Agent/User, quiet Revoke), a one-line empty state, and a "New access grant" footer that opens the form in place (grantee fields side by side, a switch row per permission, Cancel/Create). web/src/app/squads/[id]/settings/page.tsx drops the wrapper box for this section only. web/src/app/globals.css: scoped `access-grant-*` rules after `.settings-empty`.
+- Commands: vitest (panel + squad pages, 290 tests), tsc --noEmit, brace count on globals.css.
+- Result: PR for review; web image only. Not checked in a browser (no local stack running).
+- Next: review and web deploy by Sherlock, then a look at the live page.
+
+
+## 2026-12-23 03:45 ACDT — S-459: ADR-0033 step 1b, web search in the tool gateway (Claude Code)
+- Objective: the gateway can run web_search for an agent holding the derived `search` grant (ADR-0033 D2). The control plane still serves web_search itself; step 2 switches it over behind a flag.
+- Files changed: tool-gateway/internal/drivers/search/ (driver, rate limiter, tests); tool-gateway/internal/httpapi/server.go (POST /v1/web/search), pipeline.go and drivers/drivers.go (drivers may return a fixed audit detail); websearch_test.go, boundarygate_test.go; tool-gateway/internal/config/config.go and cmd/gateway/main.go (provider keys); charts/skquad tool-gateway-deployment.yaml (optional Brave/Perplexity keys from the api-server's search Secret, restart checksum) and values.yaml comment; docs/tool-gateway.md §6.1b.
+- Commands: gofmt, go vet and the full tool-gateway suite in two parallel parts; gosec at -severity high (as CI) plus a full scan of the new packages; every step of the Helm CI job run locally; renders with and without per-agent browsers.
+- Result: all pass. The audit holds the provider, query length, SHA-256 and result count, never the query text; failed calls log a fixed detail because provider errors carry the query in their URL. The chart only adds optional env vars and an annotation, so it is safe ahead of the image.
+- Next: review; step 1c (the wait-poll on-behalf route).
+
+## 2026-12-23 10:46 ACDT — S-509 Sonar: applyBrowser cognitive complexity
+- Objective: clear go:S3776 on `AgentReconciler.applyBrowser` (operator/internal/controller/browser.go:451, 17 > 15). A PR scan reported it, and gocognit confirmed it on main cfb85ded. Sonar had not scanned main yet; Ross asked to fix it without waiting. Behaviour unchanged.
+- Files changed:
+  - operator/internal/controller/browser.go: the per-squad browser cap check moved into `checkBrowserScaleUp`. It checks only a scale-up from zero; a cap of 0 is no cap. It returns the quota result or nil. On error, `applyBrowser` returns the same zero result as before. Complexity: `applyBrowser` 9, `checkBrowserScaleUp` 4.
+  - operator/internal/controller/squad_browser_limit_test.go: `TestCheckBrowserScaleUp` covers at the cap (refused), under the cap, a browser already running, scaling to zero, no cap, and a squad list error.
+- Commands:
+  - operator: `go vet ./...`, `go test ./...`, `go mod tidy -diff`, gocognit.
+  - control-plane: `go vet ./...`, `go test ./...`.
+  - web: `npx tsc --noEmit`, `npx vitest run`.
+  - agent-runtime unittest.
+- Result:
+  - Go: all pass, and the operator has no non-test function over 15.
+  - web: 177 files and 2,521 tests pass.
+  - agent-runtime: the only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally).
+- Next: PR, CI, review by Sherlock.
+
+## 2026-12-23 10:55 ACDT — web dependency audit: es-toolkit and semver advisories (Claude Code)
+- Objective: the Security — SCA check failed on main and on every PR after two new npm advisories (GHSA-mc5p-3gj7-h877, es-toolkit, high; GHSA-rfgr-cjwv-66j6, semver 6, moderate).
+- Files changed: web/package-lock.json only (es-toolkit 1.52.0 → 1.54.0, pulled in by mermaid; semver 6.3.1 → 6.3.2, dev only).
+- Commands: npm 11 `audit fix --package-lock-only`, `npm audit --audit-level=high --package-lock-only`, `npm ci`, vitest.
+- Result: 0 vulnerabilities; 177 test files, 2521 tests pass.
+- Next: review and merge; then re-run CI on open PRs.
+
+
+
+## 2026-12-23 03:50 ACDT — S-459: ADR-0033 step 1c, wait polls through the tool gateway (Claude Code)
+- Objective: the gateway can run a wait_for poll as the agent's call, for the control plane (ADR-0033 D3). The control plane still polls itself; step 2 switches it over behind a flag.
+- Files changed: tool-gateway/internal/httpapi/fetchonbehalf.go (+ tests): POST /internal/v1/web/fetch-on-behalf behind the internal token, strict body, wait grant, per-agent wait bucket across both drivers, web driver or rest driver with resource_id, refusals the control plane can act on (no_grant / confirmation_required disable, rate_limited skips); mcpenumerate.go shares the internal token check; audit.Event gains via and wait_id; new internal/ratelimit package, used by the search driver in place of its copy; boundary fence test covers the route; docs/tool-gateway.md §6.1c; ADR-0033 D3 wording on the listener corrected (one listener, guarded by the internal token).
+- Commands: gofmt, go vet, full tool-gateway suite in two parallel parts, gosec at -severity high.
+- Result: all pass. Every poll, refused or not, is audited with via=cp-on-behalf and the wait id, without the URL.
+- Next: open the PR once step 1b (#1200) has merged; then step 2 (control-plane facades behind SKQUAD_WEBSEARCH_VIA_GATEWAY / SKQUAD_WAITFOR_VIA_GATEWAY).
+
+## 2026-12-23 11:36 ACDT — S-510 Sonar: handleFetchOnBehalf cognitive complexity
+- Objective: clear the 1 open SonarQube issue on main da5eb651 (go:S3776, tool-gateway/internal/httpapi/fetchonbehalf.go:118, `handleFetchOnBehalf` 16 > 15; quality gate ERROR). Behaviour unchanged.
+- Files changed: tool-gateway/internal/httpapi/fetchonbehalf.go (+ new fetchonbehalf_parts_test.go).
+  - `waitPollAllowed`: the system-wait rate check. It returns the same invalid_policy 403 and rate_limited 429 as before, with the same audit details.
+  - `onBehalfTarget`: picks the grant, driver and payload (web under the wait grant, or a GET through the named rest resource). It returns a nil grant when the agent has no grant to that resource; the handler then refuses with no_rest_grant, as before. The audit resource still becomes `rest:<id>` only after that check.
+  - `handleFetchOnBehalf` scores 14 in gocognit; main's version scores 16 there too, the same as Sonar.
+  - Tests:
+    - `TestOnBehalfTarget`: web, rest with a grant, and rest without one.
+    - `TestWaitPollAllowed`: allowed, over the rate, the per-agent bucket, and an invalid policy.
+- Commands:
+  - tool-gateway: `go vet ./...`, `go test ./...`, `go mod tidy -diff`, gocognit.
+  - control-plane and operator: `go vet ./...`, `go test ./...`.
+  - web: `npx tsc --noEmit`, `npx vitest run`.
+  - agent-runtime unittest.
+- Result:
+  - Go: all pass, and the tool-gateway has no non-test function over 15.
+  - web: 177 files and 2,521 tests pass.
+  - agent-runtime: the only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally).
+- Next: PR, CI, review by Sherlock.
+
+## 2026-12-23 12:44 ACDT — S-459: ADR-0033 step 2, control plane sends web_search and wait polls to the tool gateway (Claude Code)
+- Objective: behind two settings, both off by default, the control plane forwards web_search to the gateway's /v1/web/search and runs wait_for polls through its on-behalf route (ADR-0033 D6 step 2).
+- Files changed: control-plane config (SKQUAD_WEBSEARCH_VIA_GATEWAY, SKQUAD_WAITFOR_VIA_GATEWAY); httpapi/websearch_gateway.go (forwarding, error mapping) and builtin_tools_handlers.go (switch; the direct path's log drops the request URL, which carries the query); httpapi/wait_gateway.go (gateway fetcher; skipped / stopped / failure outcomes; bearer waits stay direct), wait_for.go (the fetcher gets the whole wait; "Wait stopped" wake title), cmd/api/main.go; storage SkipWaitCheck (memory + Postgres) and domain WaitStatusSkipped; storage/postgres_waits.go FailWaitCheck placeholder fix; chart toolGateway.webSearchViaGateway / waitForViaGateway (default false) and api-server env; docs/tool-gateway.md §6.1b/§6.1c; tests.
+- Commands: go vet; full control-plane suite in three parallel groups, storage against the local Postgres container; gosec -severity high; every Helm CI step.
+- Result: all pass. Found and fixed an old bug: on Postgres, FailWaitCheck numbered its parameters $4/$5 with $3 unused, so every call failed; failed checks were never counted and a wait never auto-disabled. In since S-330 (#325). New tests cover both stores.
+- Next: review; after deploy, turn the two settings on for the k3s test cluster and check a search and a wait live; then step 3 (bearer removal, resource_id on waits, refuse waits on approval-gated resources at creation).
+
+## 2026-12-23 13:11 ACDT — S-512 Sonar: agentWebSearch complexity, duplicated search error, U+FFFD encoding warning
+- Objective: clear the failing quality gate and the scanner's file-encoding warning, as Ross asked. PR scan b454d656 showed 2 issues, and both are on main 3642596f. Behaviour unchanged.
+- Files changed (control-plane/internal/httpapi):
+  - builtin_tools_handlers.go (go:S3776, `agentWebSearch` 18 → 8): three helpers split out.
+    - `webSearchAllowed`: tool config, platform flag, then the agent's grant. Same refusals in the same order.
+    - `searchRequestProblem`: the bad_request message for the trimmed query and maxResults, in the old order.
+    - `searchMaxResults`: the request's value, else the policy's, else the default.
+  - builtin_tools_handlers.go and websearch_gateway.go (go:S1192): "search provider request failed" is the constant `msgSearchProviderFailed`, used in all 5 places.
+  - tool_events_normalise.go: the two literal U+FFFD characters are now `utf8.RuneError`. The scanner read the literal as a decoding error: "Invalid character encountered … line 258" was the cause of the warning. The compiled code is the same.
+  - Tests: new web_search_request_test.go covers `searchRequestProblem`, with the limits and order, and `searchMaxResults`. TestNormaliseToolPath gains an invalid-UTF-8 case for the `ToValidUTF8` line.
+- Commands:
+  - control-plane: `go vet ./...`, `go test ./...`, `go mod tidy -diff`, gocognit.
+  - operator and tool-gateway: `go vet ./...`, `go test ./...`.
+  - web: `npx tsc --noEmit`, `npx vitest run`.
+  - agent-runtime unittest.
+- Result:
+  - Go: all pass. The only control-plane function over 15 in gocognit is RegisterEmbedderGatewayModel (17), which Sonar does not flag.
+  - web: 177 files and 2,521 tests pass.
+  - agent-runtime: the only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally).
+- Next: PR, CI, review by Sherlock. After the merge, check that the main scan has no encoding warning.
+
+## 2026-12-23 14:39 ACDT — S-513 Sonar: the 4 findings from the menu regroup (#1184)
+- Objective: main 810471df fails the gate with 4 new issues, all from #1184. Behaviour unchanged.
+- Files changed (web/src):
+  - app/ai-models/page.tsx (typescript:S3776, `ModelHierarchy` 21 → 10 by Sonar's count). The page body is split into `ReportNotice`, `ModelsEmpty`, `ModelsOverview` (landscape and provider cards) and `ModelsSection` (the Models card). The row buttons are `ModelRowActions` and `ProviderRowActions`. The four admin-only controls sit behind one `isAdmin` check, and members get none of them, as before. `deprecate` uses the file's `errorMessage` helper, which gives the same text.
+  - Sonar counts differently from the local sonarjs eslint: it adds the nested functions (`deprecate`, `modelActions`, `providerActions`) into `ModelHierarchy`. The first push scored 13 locally and 19 in the PR scan (13 + 3 + 1 + 2). The second push scores 9 + 1.
+  - lib/modelLandscape.ts: `buildModelGroups` (the Models card's tables: provider order, members see only providers they hold a model from, "Unassigned" last) and `modelsPageEmpty` (the old `empty` condition). The `ModelGroup` type moves here from AIModelTables.tsx.
+  - components/AppShell.tsx (typescript:S3358): the nav link's class comes from `navItemClassName` in lib/menu.ts, not a nested ternary.
+  - components/AppShell.tsx (typescript:S6847, S1082): NOSONAR on the menu drawer's `<dialog>`, with the reason. The click handler closes the drawer on a backdrop click and after a link is followed. The backdrop belongs to the dialog, so a wrapper element like Modal's can't take the click. Keyboard users have both: Escape fires onCancel, and Enter on a link fires the same click.
+  - Tests: lib/modelLandscape.test.ts covers `buildModelGroups` and `modelsPageEmpty`; lib/menu.test.ts covers `navItemClassName`. The existing jsdom page test still renders the AI models page.
+- Commands: web `npx tsc --noEmit`, `npx vitest run`, sonarjs eslint on the changed files. Only web changed, so the Go and agent-runtime checks are not affected.
+- Result (second push): tsc clean. 177 files and 2,552 tests pass. sonarjs eslint: no cognitive-complexity or nested-ternary findings. The 4 leftovers are already on main and are not Sonar issues: a rule missing from the local config, Next Image `priority`, a comparison in formatPerMillion, and an http URL in a test.
 - Next: PR, CI, review by Sherlock.

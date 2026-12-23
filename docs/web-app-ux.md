@@ -28,26 +28,41 @@ follow.
 
 ## 2. Navigation
 
-The app has a menu on the left and a slim breadcrumb bar on top. Both,
-and the sign-in check, belong to the app's root layout, so they stay in
-place while pages change: only the content area is replaced, and while
-the next page loads it shows the animated skquad mark (still under
-reduced motion). `/` opens the dashboard.
+The root layout keeps the sign-in check, menu and breadcrumb bar in place
+while pages change. Only the content area changes. During loading it shows
+the animated skquad mark (still under reduced motion). `/` opens the dashboard.
 
-| Menu item | Route | What it holds |
-| --- | --- | --- |
-| Dashboard | `/dashboard` | The platform at a glance (§3.1). |
-| Inbox | `/inbox` | Approvals, access requests and messages for the user (§3.2). |
-| Squads | `/squads` | Squad cards, and each squad's pages (§3.3). |
-| Agents | `/agents` | Every agent the user can see, grouped by squad, with search, status and squad filters. |
-| Cost management | `/costs` | Spend and usage (§3.6). |
-| Audit trail | `/audit` | The audit log, for platform admins and squad owners (§3.7). |
-| Settings | `/settings` | Platform settings and the resource registry (§3.8, §3.9). |
+The desktop sidebar collapses to icons. The browser remembers this choice.
+Dashboard sits above the groups and Preferences sits below them. Only platform
+admins see the Admin group. Squad owners can still open their own squad's
+audit trail from the squad.
 
-The bell in the top bar opens the user's notifications (`/notifications`).
+| Group | Page | Route | What it holds |
+| --- | --- | --- | --- |
+| | Dashboard | `/dashboard` | The platform at a glance (§3.1). |
+| Work | Inbox | `/inbox` | Approvals, access requests and messages (§3.2). |
+| Work | Squads | `/squads` | Squad cards and each squad's pages (§3.3). |
+| Work | Agents | `/agents` | Every visible agent, grouped by squad, with search and filters. |
+| Governance | Resources | `/resources` | The resource registry, read-only for members (§3.9). |
+| Governance | AI models | `/ai-models` | Providers and models, read-only for members (§3.8). |
+| Governance | Permissions | `/permissions` | Access requests and standing grants (§3.8). |
+| Governance | Cost management | `/costs` | Spend and usage (§3.6). |
+| Admin | Users | `/users` | User roles and model grants (§3.8). |
+| Admin | Templates | `/templates` | Prompt templates (§3.8). |
+| Admin | Audit trail | `/audit` | The platform audit log (§3.7). |
+| Admin | Platform settings | `/platform-settings` | Organization, Platform and Diagnostics (§3.8). |
+| | Preferences | `/preferences` | Personal notification choices (§3.8). |
+
+On phones, the bottom bar holds **Home** (Dashboard), **Inbox**, **Squads**,
+**Agents** and **More**. More opens a drawer with the remaining links, the
+theme switch and the user menu. On tablets, the top bar's menu button opens
+the full list in a drawer. Tablets and desktops keep the theme switch in the
+top bar.
+
+The top bar's bell opens notifications (`/notifications`). The user menu
+holds About (`/about`, with the version and build) and Sign out.
 **Delete all** also removes read notifications hidden by **Unread only**.
 The confirmation explains this scope when the filter is active.
-The user menu holds About (`/about`: version and build).
 
 The Squads page and the Agents directory share one filter bar:
 
@@ -258,7 +273,8 @@ Cost appears only where a model or resource has pricing.
 ### 3.7 Audit trail
 
 The audit trail is one page: the audit log. Platform admins see every
-event. Squad owners pick one of their squads first.
+event. Squad owners open **Audit trail** from the squad header with that
+squad selected, or choose one of their squads on the audit page.
 
 - **Audit log:**
   - **Filter row:** a search box, Squad, Agent and Resource pickers, an All / Allowed / Denied / Pending toggle, and a time preset (Last hour, 24 hours (default), 7 days, 30 days, All time).
@@ -277,11 +293,15 @@ event. Squad owners pick one of their squads first.
 
 ### 3.8 Settings
 
-Settings holds the platform-wide configuration. Most tabs are for platform
-admins; members see some of them read-only.
+The former Settings tabs have their own pages in the menu (§2). Old bookmarks
+still work. `/settings` opens AI models, `/settings?tab=…` opens the matching
+page, and `/settings/resources…` redirects to the same location under
+`/resources`. For example, `/settings?tab=diagnostics` opens
+`/platform-settings?tab=diagnostics`.
 
-- **AI Models** — AI providers and their models: register, deprecate, and
-  pricing on models. The tab is laid out as:
+- **AI models** (`/ai-models`) lets admins manage providers, models and
+  pricing. Members see the same page read-only, with the models granted to
+  them (`GET /models/me`). Only admins can run provider probes or see usage.
   - **Top row:** the model landscape card beside the provider cards.
   - **Model landscape:** one dot per active model. Output price per 1M runs
     across and context window up, both on log scales. Dot area is the
@@ -294,7 +314,7 @@ admins; members see some of them read-only.
     Deprecate and Delete. Health is the provider connection probe
     (`POST /registry/ai-providers/test` with `provider_id`: the provider's
     model list with its stored key, no tokens spent). It runs once per
-    active provider when the tab opens, and again on Recheck. Saving an
+    active provider when the admin opens the page, and again on Recheck. Saving an
     Edit that changes the key, base URL or kind updates the provider's
     models in the gateway at once. A notice says how many models
     now use the new settings, and names any that still use the old ones
@@ -312,16 +332,14 @@ admins; members see some of them read-only.
     supports ("Tools · Vision" or "Text only"), and "Used by" (agent names,
     fallback bindings marked). The data comes from
     `GET /ai-models?include=usage`.
-  - Members get an **AI providers** tab instead: the provider cards,
-    read-only, with no probe.
-- **Resources** — the resource registry (§3.9).
+- **Resources** (`/resources`) holds the resource registry (§3.9).
 - **Users** — every user appears after their first
   OIDC sign-in. Per user: **Make admin / Demote** (explicit confirm
   dialog, `(you)` marker, server-side last-admin guard surfaced as a
   readable message; changes audited as `user.role_changed`) and
   **Manage models** (per-user AI model grants; removals in use by running
   agents require an explicit force retry).
-- **Permissions** (members see it too) — three counters
+- **Permissions** — three counters
   (waiting for you, active standing grants, expiring within 14 days), then
   **Access requests**: the owner and admin queues merged, newest first, with
   Waiting / Decided / All, Approve or Co-sign, Deny with an optional reason,
@@ -329,16 +347,42 @@ admins; members see some of them read-only.
   **Standing grants**: agent, resource and tool, expiry, who granted it and
   status, with Active / Ended / All and Revoke behind a confirm dialog.
   "Request access" and "New standing grant" open dialogs.
+- **Templates** holds the platform's prompt templates.
+- **Platform settings** (`/platform-settings`) opens on Organization and has
+  three sections.
+  - **Organization** — the organization prompt, the top layer of the layered
+    prompt ([ADR-0011](adr/0011-layered-prompt-system.md)).
+  - **Platform** — Scaling (agents sleep after so many minutes without
+    activity), the embedder runtime, agent CPU and memory (requests and
+    limits), how long approval requests wait for an answer before they
+    expire (1 to 720 hours, 48 by default), and gateway convergence
+    ("Reconcile gateway models").
+  - **Diagnostics** — undelivered messages between
+    agents. Counters (undelivered, last 24 hours, agents affected, top cause),
+    a cause breakdown that filters the list (each cause, such as "Provider
+    rejected the API key", carries a hint), filters by text, squad, agent,
+    message type and age, and a table with names, a plain cause over the raw
+    reason (expandable), tries, and Replay / Delete singly or in bulk. With
+    nothing undelivered it says so.
+- **Preferences** (`/preferences`) lets everyone choose their own bell alerts,
+  grouped as Tasks, Agents and Budgets, with one switch per alert. The shared
+  save bar applies these changes.
+
+Identity provider settings are set at install time through Helm values.
 - **Organization** — the organization prompt, the top layer of the layered
-  prompt ([ADR-0011](adr/0011-layered-prompt-system.md)).
+  prompt ([ADR-0011](adr/0011-layered-prompt-system.md)). Saving it
+  refreshes revision history so the new revision is available to view
+  or restore right away.
 - **Templates** — prompt templates.
 - **Diagnostics** — undelivered messages between
   agents. Counters (undelivered, last 24 hours, agents affected, top cause),
   a cause breakdown that filters the list (each cause, such as "Provider
   rejected the API key", carries a hint), filters by text, squad, agent,
   message type and age, and a table with names, a plain cause over the raw
-  reason (expandable), tries, and Replay / Delete singly or in bulk. With
-  nothing undelivered it says so.
+  reason (expandable), tries, and Replay / Delete singly or in bulk.
+  The last-day count and time filters use the final failure time, falling
+  back to creation time for messages without a recorded failure time.
+  With nothing undelivered it says so.
 - **Notifications** — the per-user bell alerts, grouped as Tasks, Agents and
   Budgets, one switch per alert, saved through the shared save bar.
 - **Platform** — Scaling (agents sleep after so many minutes without
@@ -352,7 +396,7 @@ install time (Helm values), not in the app.
 
 ### 3.9 Resources
 
-`/settings/resources` shows every resource type on one page, in this order:
+`/resources` shows every resource type on one page, in this order:
 Tools, APIs, MCP servers, Git repos, SSH hosts, Knowledge bases, Skills,
 Project workspaces.
 
@@ -368,23 +412,23 @@ Project workspaces.
 - Types with no entries are collected at the end as compact rows: the
   name, "None yet." plus the hint, and an Add button.
 - Tools merges built-in and registered tools: name (a Configure link to
-  `/settings/resources/tools/{toolId}`), what it does, granted to, and
+  `/resources/tools/{toolId}`), what it does, granted to, and
   state. The list folds to six rows behind "Show all N tools".
 - MCP servers have no Add (they are registered through the API). They show
   how many tools await review and link to the approval page.
-- The old per-type URLs (`/settings/resources/{type}`) redirect to that
-  type's section anchor (`#res-{type}`). `/settings/resources/tools` (the
+- The old per-type URLs (`/resources/{type}`) redirect to that
+  type's section anchor (`#res-{type}`). `/resources/tools` (the
   tile grid) and the MCP detail pages remain.
 - Members see the same page read-only.
 
-The Tools grid at `/settings/resources/tools` lists built-in
+The Tools grid at `/resources/tools` lists built-in
 platform tools (exec, web_fetch, web_search, send_message) are listed
 alongside registered tools because they are just tools the platform ships
 pre-installed. The page renders
 a compact responsive grid of square tiles (logo — Skquad logo for built-ins,
 placeholder glyph otherwise — plus name and short description) and carries a search box that filters tiles by
 tool name or description. Clicking a tile opens the tool's configuration
-page (`/settings/resources/tools/{toolId}`) where its parameters are
+page (`/resources/tools/{toolId}`) where its parameters are
 edited. The exec page also sets the platform's **Minimum command access**
 (None, Low, Medium or High; agents below it run at it) and the **Approval
 wait** for High agents (0 to 3600 seconds, empty = 300) (ADR-0028). Built-in tools carry a "Built-in" badge and **cannot be deleted**;
