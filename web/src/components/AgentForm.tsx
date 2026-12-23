@@ -71,9 +71,9 @@ function ModelAccessHint() {
       {isPlatformAdmin(user?.role) ? (
         <>
           Connect a provider and register a model in{" "}
-          <a href="/settings?tab=ai-models" target="_blank" rel="noreferrer">AI models</a>.
+          <a href="/ai-models" target="_blank" rel="noreferrer">AI models</a>.
           Then check your model access in{" "}
-          <a href="/settings?tab=users" target="_blank" rel="noreferrer">Users</a>.
+          <a href="/users" target="_blank" rel="noreferrer">Users</a>.
           Both links open in a new tab.
         </>
       ) : (

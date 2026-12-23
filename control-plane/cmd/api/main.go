@@ -103,7 +103,9 @@ func main() {
 	// S-330: wait_for poller. Claims due waits atomically and performs
 	// the outbound HTTPS check + condition eval in code (no LLM),
 	// waking the owner exactly once on match or deadline.
-	go httpapi.RunWaitPoller(context.Background(), store, httpapi.DefaultWaitPollTick)
+	// ADR-0033: through the tool gateway when SKQUAD_WAITFOR_VIA_GATEWAY
+	// is on.
+	go httpapi.RunWaitPollerWithFetcher(context.Background(), store, httpapi.DefaultWaitPollTick, httpapi.NewWaitFetcher(cfg))
 	slog.Info("started wait_for poller", "interval", httpapi.DefaultWaitPollTick)
 
 	providerKeys := setupProviderKeys(cfg, store)
@@ -146,6 +148,9 @@ func openStore(cfg *config.Config) (httpapi.Store, func()) {
 		mem := storage.NewMemoryStore()
 		// Migration 0090's row: exec confirmations hang off it (ADR-0028).
 		_ = mem.SeedSystemExec(context.Background())
+		// Migration 0092's rows: web_search and wait_for polls in the
+		// tool gateway (ADR-0033).
+		_ = mem.SeedSystemSearchWait(context.Background())
 		return mem, func() {
 			// Intentionally empty: the in-memory store holds no external
 			// resources, so there is nothing to release on shutdown.

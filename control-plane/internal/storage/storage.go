@@ -138,6 +138,11 @@ type WaitStore interface {
 	// FailWaitCheck records a fetch/eval failure: fail_count++ and,
 	// once fail_count reaches maxFailures, enabled=false with reason.
 	FailWaitCheck(ctx context.Context, id string, checkedAt time.Time, maxFailures int, reason string) error
+	// SkipWaitCheck records a check that did not run (the tool gateway
+	// refused it for rate): last_check_status='skipped' and the next
+	// check at next. fail_count is left as it is: a skip neither counts
+	// as a failure nor ends a run of them.
+	SkipWaitCheck(ctx context.Context, id string, checkedAt, next time.Time) error
 }
 
 // ScheduledJobStore persists S-281 cron scheduled jobs. Claiming is
@@ -296,6 +301,11 @@ type SquadStore interface {
 	// The row update, the Squad resource outbox event and pending audits
 	// commit together. UpdateSquad never changes the stored egress.
 	SetSquadEgress(ctx context.Context, squadID string, egress domain.SquadEgress, expectedETag string) (*domain.Squad, error)
+	// SetSquadBrowsers (S-507) replaces the "browsers" object of the
+	// squad's operating model; an unset value removes it. The row update,
+	// the Squad resource outbox event and pending audits commit together.
+	// UpdateSquad never changes the stored browsers object.
+	SetSquadBrowsers(ctx context.Context, squadID string, browsers domain.SquadBrowsers) (*domain.Squad, error)
 	DeleteSquad(ctx context.Context, id string) error
 	ListSquads(ctx context.Context, ownerID string) ([]*domain.Squad, error) // ownerID "" = all
 }

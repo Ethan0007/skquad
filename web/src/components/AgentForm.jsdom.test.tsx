@@ -117,9 +117,9 @@ describe("AgentFormModal create mode", () => {
     viewer.role = "platform_admin";
     render(<AgentFormModal title="New agent" submitLabel="Create" models={[]} onSubmit={vi.fn()} onClose={vi.fn()} />);
     const models = screen.getByRole("link", { name: "AI models" });
-    expect(models).toHaveAttribute("href", "/settings?tab=ai-models");
+    expect(models).toHaveAttribute("href", "/ai-models");
     expect(models).toHaveAttribute("target", "_blank");
-    expect(screen.getByRole("link", { name: "Users" })).toHaveAttribute("href", "/settings?tab=users");
+    expect(screen.getByRole("link", { name: "Users" })).toHaveAttribute("href", "/users");
     expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
   });
 

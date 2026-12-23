@@ -71,9 +71,16 @@ export default defineConfig({
         "src/components/AdminBudgetPanel.tsx",
         "src/components/ResourceRegistryPanel.tsx",
         "src/lib/useAttention.tsx",
-        // S-189 batch 3: settings page (tab dispatch, AI model hierarchy,
-        // provider/model modals, access/grants editing) via jsdom suite.
-        "src/app/settings/page.tsx",
+        // Settings, split into pages. Keep coverage for the same panels.
+        "src/app/settings/route.ts",
+        "src/app/ai-models/page.tsx",
+        "src/app/users/page.tsx",
+        "src/app/templates/page.tsx",
+        "src/app/platform-settings/page.tsx",
+        "src/app/permissions/page.tsx",
+        "src/app/preferences/page.tsx",
+        "src/app/resources/page.tsx",
+        "src/components/AdminPage.tsx",
         // S-189 batch 3: agent profile, inbox, prompt-template and
         // platform/tool settings surfaces (jsdom behaviour tests).
         "src/app/squads/[id]/agents/[agentId]/page.tsx",
@@ -82,7 +89,7 @@ export default defineConfig({
         "src/app/notifications/page.tsx",
         "src/components/PromptTemplatesPanel.tsx",
         "src/components/PlatformSettingsTab.tsx",
-        "src/app/settings/resources/tools/[toolId]/page.tsx",
+        "src/app/resources/tools/[toolId]/page.tsx",
         // TG-4c: per-agent REST credential set/rotate/clear control.
         "src/components/RestAgentCredential.tsx",
         // TG-4b: BYO git registration panel + per-agent git credential control.
