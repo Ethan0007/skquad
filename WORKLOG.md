@@ -4882,3 +4882,12 @@ D
 - Commands: npm 11 `audit fix --package-lock-only`, `npm audit --audit-level=high --package-lock-only`, `npm ci`, vitest.
 - Result: 0 vulnerabilities; 177 test files, 2521 tests pass.
 - Next: review and merge; then re-run CI on open PRs.
+
+
+
+## 2026-12-23 03:50 ACDT — S-459: ADR-0033 step 1c, wait polls through the tool gateway (Claude Code)
+- Objective: the gateway can run a wait_for poll as the agent's call, for the control plane (ADR-0033 D3). The control plane still polls itself; step 2 switches it over behind a flag.
+- Files changed: tool-gateway/internal/httpapi/fetchonbehalf.go (+ tests): POST /internal/v1/web/fetch-on-behalf behind the internal token, strict body, wait grant, per-agent wait bucket across both drivers, web driver or rest driver with resource_id, refusals the control plane can act on (no_grant / confirmation_required disable, rate_limited skips); mcpenumerate.go shares the internal token check; audit.Event gains via and wait_id; new internal/ratelimit package, used by the search driver in place of its copy; boundary fence test covers the route; docs/tool-gateway.md §6.1c; ADR-0033 D3 wording on the listener corrected (one listener, guarded by the internal token).
+- Commands: gofmt, go vet, full tool-gateway suite in two parallel parts, gosec at -severity high.
+- Result: all pass. Every poll, refused or not, is audited with via=cp-on-behalf and the wait id, without the URL.
+- Next: open the PR once step 1b (#1200) has merged; then step 2 (control-plane facades behind SKQUAD_WEBSEARCH_VIA_GATEWAY / SKQUAD_WAITFOR_VIA_GATEWAY).
