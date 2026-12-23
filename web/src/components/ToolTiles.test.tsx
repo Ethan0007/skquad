@@ -41,9 +41,9 @@ describe("ToolTilesGrid (S-204)", () => {
   });
 
   it("every tile links to the tool configuration route", () => {
-    expect(html).toContain('href="/settings/resources/tools/exec"');
-    expect(html).toContain('href="/settings/resources/tools/rt-1"');
-    expect(html).toContain('href="/settings/resources/tools/rt-2"');
+    expect(html).toContain('href="/resources/tools/exec"');
+    expect(html).toContain('href="/resources/tools/rt-1"');
+    expect(html).toContain('href="/resources/tools/rt-2"');
   });
 
   it("built-in tiles wear the tool (wrench) icon, not the Skquad logo (S-241)", () => {

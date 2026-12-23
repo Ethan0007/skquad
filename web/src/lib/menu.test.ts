@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentDetailActive, agentHref, navItemActive, squadIdFromPath } from "./menu";
+import { agentDetailActive, agentHref, navItemActive, navItemClassName, squadIdFromPath } from "./menu";
 
 describe("squadIdFromPath", () => {
   it("extracts the squad id inside a squad route", () => {
@@ -28,6 +28,18 @@ describe("agentDetailActive", () => {
   });
 });
 
+describe("navItemClassName", () => {
+  it("marks the active rail link", () => {
+    expect(navItemClassName(true, false)).toBe("nav-item active");
+    expect(navItemClassName(false, false)).toBe("nav-item");
+  });
+
+  it("gives phone bar links no class, active or not", () => {
+    expect(navItemClassName(true, true)).toBeUndefined();
+    expect(navItemClassName(false, true)).toBeUndefined();
+  });
+});
+
 describe("navItemActive (S-397 flat menu)", () => {
   it("highlights Agents on the directory and on agent pages", () => {
     expect(navItemActive("/agents", "/agents")).toBe(true);
@@ -44,7 +56,7 @@ describe("navItemActive (S-397 flat menu)", () => {
 
   it("matches other items by path segment, not by prefix", () => {
     expect(navItemActive("/costs", "/costs")).toBe(true);
-    expect(navItemActive("/settings/models", "/settings")).toBe(true);
+    expect(navItemActive("/resources/tools/exec", "/resources")).toBe(true);
     expect(navItemActive("/agentsx", "/agents")).toBe(false);
     expect(navItemActive("/dashboard", "/inbox")).toBe(false);
   });
