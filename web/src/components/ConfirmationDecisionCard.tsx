@@ -115,7 +115,7 @@ export function ConfirmationDecisionCard({
       ) : null}
       {isDecided ? (
         <p className="confirmation-decided-note">
-          {`${outcome}. This card is final. Manage standing authorizations under Settings → Standing Grants.`}
+          {`${outcome}. This card is final. Manage standing authorizations on the Permissions page.`}
         </p>
       ) : null}
       <ConfirmationActions

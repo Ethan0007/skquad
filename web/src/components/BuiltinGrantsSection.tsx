@@ -338,7 +338,7 @@ export function BuiltinGrantsSection({
       </output>
       <p className="field-hint">
         Which built-in tools this agent may use, by group. A granted tool also needs the platform to enable it
-        (Settings → Tools); changes reach the agent at its next wake. The browser follows the Web Browser grant
+        in Resources. Changes reach the agent at its next wake. The browser follows the Web Browser grant
         (+ Grant access → Tools).
       </p>
       {readOnly ? <p className="field-hint">{SQUAD_OWNER_ONLY_NOTE}</p> : null}

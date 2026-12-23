@@ -15,7 +15,10 @@ const nextConfig: NextConfig = {
   // from app/page.tsx would run inside the root layout's sign-in gate and
   // so only after sign-in, leaving a signed-out visitor on "/".
   async redirects() {
-    return [{ source: "/", destination: "/dashboard", permanent: false }];
+    return [
+      { source: "/", destination: "/dashboard", permanent: false },
+      { source: "/settings/resources/:path*", destination: "/resources/:path*", permanent: false },
+    ];
   },
   // S-394: `next dev` only; see src/lib/devApiRewrites.ts.
   async rewrites() {
