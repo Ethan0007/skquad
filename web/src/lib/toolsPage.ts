@@ -98,5 +98,5 @@ export function filterToolItems(items: ToolItem[], query: string): ToolItem[] {
 
 // toolTileHref is the config-page route for any tool, built-in or not.
 export function toolTileHref(id: string): string {
-  return `/settings/resources/tools/${encodeURIComponent(id)}`;
+  return `/resources/tools/${encodeURIComponent(id)}`;
 }

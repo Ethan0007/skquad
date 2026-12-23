@@ -17,8 +17,10 @@
 // Scoping mirrors the backend: platform admins query every squad (squad
 // optional); squad owners pick one of their squads.
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { EmptyState } from "../../components/EmptyState";
+import { Loading } from "../../components/Loading";
 import { Select } from "../../components/Select";
 import { useAuth } from "../../lib/auth";
 import { isPlatformAdmin } from "../../lib/aimodels";
@@ -491,9 +493,18 @@ function AuditLog({
 type Older = { path: string; entries: AuditView[]; cursor: string; loading: boolean; error: string };
 
 export default function AuditPage() {
+  return <Suspense fallback={<Loading block />}><AuditRoute /></Suspense>;
+}
+
+function AuditRoute() {
+  const squadId = useSearchParams().get("squad_id") ?? "";
+  return <AuditTrail key={squadId} initialSquadId={squadId} />;
+}
+
+function AuditTrail({ initialSquadId }: { readonly initialSquadId: string }) {
   const { user, token } = useAuth();
   const isAdmin = isPlatformAdmin(user?.role);
-  const [filters, setFilters] = useState<AuditQueryFilters>({ ...DEFAULT_AUDIT_FILTERS });
+  const [filters, setFilters] = useState<AuditQueryFilters>({ ...DEFAULT_AUDIT_FILTERS, squadId: initialSquadId });
   // The time preset is anchored when the filters change, so the query
   // path does not move on every render.
   const [anchor, setAnchor] = useState(() => Date.now());
@@ -524,7 +535,10 @@ export default function AuditPage() {
     [dashboard.data],
   );
 
-  const path = buildAuditQueryPath(filters, isAdmin, anchor);
+  // For members, /squads lists owned squads. Never request an arbitrary
+  // squad from a bookmark while that list is loading or missing.
+  const needsSquad = !isAdmin && !squadOptions.some((s) => s.id === filters.squadId);
+  const path = needsSquad ? "" : buildAuditQueryPath(filters, isAdmin, anchor);
   const audit = useApi<unknown>(path);
   const page = parseAuditPage(audit.data);
 
@@ -557,7 +571,7 @@ export default function AuditPage() {
     }
   }
 
-  const needsSquad = !isAdmin && !filters.squadId;
+  if (needsSquad && filters.squadId && squads.loading) return <Loading block />;
   const chips = auditFilterChips(filters, isAdmin, { squads: squadOptions, agents: agentOptions, resources: resourceOptions });
 
   return (

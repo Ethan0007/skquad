@@ -32,10 +32,10 @@ describe("resourceCategories (S-204 follow-up)", () => {
     expect(findResourceCategory("")).toBeUndefined();
   });
 
-  it("builds encoded category hrefs under /settings/resources", () => {
-    expect(resourceCategoryHref("tools")).toBe("/settings/resources/tools");
+  it("builds encoded category hrefs under /resources", () => {
+    expect(resourceCategoryHref("tools")).toBe("/resources/tools");
     expect(resourceCategoryHref("knowledge bases")).toBe(
-      "/settings/resources/knowledge%20bases",
+      "/resources/knowledge%20bases",
     );
   });
 });

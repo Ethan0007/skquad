@@ -8,12 +8,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const env = vi.hoisted(() => ({
   role: "platform_admin" as string,
+  search: "",
   squads: [] as unknown[],
   dashboard: null as unknown,
   audit: null as unknown,
   auditError: "" as string,
   paths: [] as string[],
   apiGet: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(env.search),
 }));
 
 vi.mock("../../lib/auth", () => ({
@@ -95,6 +100,7 @@ function rowFor(text: string): HTMLElement {
 
 beforeEach(() => {
   env.role = "platform_admin";
+  env.search = "";
   env.squads = [{ id: "s1", name: "Alpha Squad" }];
   env.dashboard = {
     squads: [{ id: "s1", name: "Alpha Squad", agents: [{ id: "ag1", name: "release-manager" }] }],
@@ -271,6 +277,19 @@ describe("older control plane (plain array reply)", () => {
 });
 
 describe("owner (non-admin) scoping", () => {
+  it("preselects an owned squad from the header link and ignores unowned bookmarks", () => {
+    env.role = "member";
+    env.search = "?squad_id=s1";
+    const { rerender } = render(<AuditPage />);
+    expect(auditPaths().at(-1)).toMatch(/^\/squads\/s1\/audit\?paged=1/);
+    expect(screen.getByLabelText("Squad filter")).toHaveTextContent("Alpha Squad");
+    env.search = "?squad_id=s2";
+    env.paths = [];
+    rerender(<AuditPage />);
+    expect(screen.getByText("Pick a squad")).toBeInTheDocument();
+    expect(auditPaths()).toEqual([]);
+  });
+
   it("prompts for a squad and never calls the platform route", () => {
     env.role = "member";
     render(<AuditPage />);
