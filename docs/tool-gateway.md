@@ -626,11 +626,19 @@ two system resources, each with a resource type of its own (migration
 `POST /v1/web/search` runs a web search for the calling agent. The
 provider code is shared with the control plane (`shared/search`).
 
+With `toolGateway.webSearchViaGateway` on (`SKQUAD_WEBSEARCH_VIA_GATEWAY`,
+off by default), the control plane forwards each `web_search` here with
+the agent's credential headers, as it does for `web_fetch`, after its own
+platform-flag and grant checks. The runtime's answer keeps its shape:
+`{"results": [...]}`, or the control plane's error codes. A gateway
+`rate_limited` becomes `429 rate_limited`.
+
 - **Grant:** a `search` grant, which is the derived grant on
   `system-search` (§6.1a). Without one the answer is `403 no_grant`.
 - **Request:** `{"query": "...", "maxResults": n}`. The query is required
-  and at most 2048 bytes, a limit the control plane's own handler never
-  had. `maxResults` is 0–20; 0 means the policy's `max_results`, and a
+  and at most 2048 bytes; the control plane applies the same limit
+  before it forwards or runs a search, so the answer does not depend on
+  the setting. `maxResults` is 0–20; 0 means the policy's `max_results`, and a
   request may ask for more than it: the policy value is a default, not a
   cap, as in the control plane's handler.
 - **Policy:** `provider` (default `duckduckgo`), `timeout_seconds`
@@ -656,6 +664,22 @@ provider code is shared with the control plane (`shared/search`).
 `POST /internal/v1/web/fetch-on-behalf` runs one `wait_for` poll as the
 agent's call. The control plane keeps the waits, their schedule and the
 wake; only the GET runs here.
+
+The control plane's wait poller uses this route when
+`toolGateway.waitForViaGateway` is on (`SKQUAD_WAITFOR_VIA_GATEWAY`, off
+by default) and the gateway URL and internal token are set. A wait that
+still holds a `bearer` is polled by the control plane itself until
+bearers are retired (ADR-0033 D4). What the poller does with each answer:
+
+- `429 rate_limited`: the check is recorded as `skipped` and retried at
+  the next interval. It does not count as a failure and does not clear
+  earlier ones. Past the deadline, the wait expires as usual.
+- `403 no_grant` or `confirmation_required`: the wait stops at once
+  (`failed`, with the reason) and the agent is woken with a "Wait stopped"
+  task that says why, so it does not wait for a wake that will never
+  come.
+- Anything else counts toward the 5 failures in a row that disable the
+  wait.
 
 - **Caller:** the control plane, with the internal token
   (`X-Skquad-Internal-Token`), as for `/internal/mcp/enumerate`. An

@@ -21,20 +21,22 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/skquad-ai/skquad/control-plane/internal/domain"
-	"github.com/skquad-ai/skquad/shared/search"
 	"github.com/skquad-ai/skquad/control-plane/internal/storage"
+	"github.com/skquad-ai/skquad/shared/search"
 )
 
 const (
 	defaultSearchTimeoutSeconds = 20
 	defaultSearchMaxResults     = 8
 	searchMaxResultsCap         = 20
+	maxSearchQueryBytes         = 2048
 	toolsViewTimeLayout         = "2006-01-02T15:04:05Z07:00"
 )
 
@@ -285,6 +287,12 @@ func (s *Server) agentWebSearch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "query is required")
 		return
 	}
+	// The tool gateway's limit, applied on both paths so the answer does
+	// not depend on SKQUAD_WEBSEARCH_VIA_GATEWAY.
+	if len(strings.TrimSpace(req.Query)) > maxSearchQueryBytes {
+		writeError(w, http.StatusBadRequest, "bad_request", fmt.Sprintf("query must be at most %d bytes", maxSearchQueryBytes))
+		return
+	}
 	if req.MaxResults < 0 || req.MaxResults > searchMaxResultsCap {
 		writeError(w, http.StatusBadRequest, "bad_request", fmt.Sprintf("maxResults must be between 1 and %d", searchMaxResultsCap))
 		return
@@ -299,6 +307,12 @@ func (s *Server) agentWebSearch(w http.ResponseWriter, r *http.Request) {
 		maxResults = req.MaxResults
 	}
 
+	// ADR-0033: forward to the tool gateway when switched on.
+	if s.cfg != nil && s.cfg.WebSearchViaGateway && s.cfg.ToolGatewayURL != "" {
+		s.webSearchViaGateway(w, r, strings.TrimSpace(req.Query), maxResults, timeout)
+		return
+	}
+
 	provider, ok := s.searchProviders[providerName]
 	if !ok {
 		writeError(w, http.StatusBadGateway, "search_provider_unavailable",
@@ -310,7 +324,10 @@ func (s *Server) agentWebSearch(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	results, err := provider.Search(ctx, req.Query, maxResults)
 	if err != nil {
-		log.Printf("web_search proxy error agent=%s provider=%s: %v", principal.Agent.ID, providerName, err)
+		// The error can carry the query: a failed request's url.Error
+		// holds the provider URL with the query in it. Log the cause
+		// without the URL.
+		log.Printf("web_search proxy error agent=%s provider=%s: %v", principal.Agent.ID, providerName, searchErrorCause(err))
 		writeError(w, http.StatusBadGateway, "search_provider_error", "search provider request failed")
 		return
 	}
@@ -355,4 +372,13 @@ func policyInt(policy json.RawMessage, key string) int {
 		return int(n)
 	}
 	return 0
+}
+
+// searchErrorCause is err without any request URL in it, for logging.
+func searchErrorCause(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return fmt.Errorf("%s request failed: %w", ue.Op, ue.Err)
+	}
+	return err
 }
