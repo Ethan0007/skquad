@@ -1,7 +1,7 @@
 // S-204 follow-up: route-level source locks.
 //
-// Ross's bounce reported (1) breadcrumb links /settings/resources and
-// /settings/resources/tools 404 and (2) no reliable way back from a
+// Ross's bounce reported (1) breadcrumb links /resources and
+// /resources/tools 404 and (2) no reliable way back from a
 // tool config page. These locks keep the real routes and the real
 // back-link in place (node env, no DOM — same style as the settings
 // tab locks).
@@ -41,20 +41,20 @@ describe("Tools tiles page (S-204 follow-up)", () => {
 
 describe("Tool config page back-link (S-204 follow-up)", () => {
   it("uses a real Link to the Tools tiles page, not history.back()", () => {
-    expect(configSource).toContain('href="/settings/resources/tools"');
+    expect(configSource).toContain('href="/resources/tools"');
     expect(configSource).toContain("Back to Tools");
     expect(configSource).not.toContain("window.history.back()");
   });
 
   it("returns to the Tools tiles page after delete", () => {
-    expect(configSource).toContain('router.push("/settings/resources/tools")');
+    expect(configSource).toContain('router.push("/resources/tools")');
   });
 });
 
 describe("Resource category routes (S-401)", () => {
   it("send old per-type links to the type's section and 404 unknown types", () => {
     expect(categorySource).toContain("findResourceSection");
-    expect(categorySource).toContain("router.replace(resourceSectionHref(section.key))");
+    expect(categorySource).toContain("router.replace(resourceSectionHref(section.key, window.location.search))");
     expect(categorySource).toContain("notFound()");
   });
 });
@@ -67,6 +67,6 @@ describe("MCP server routes (S-352)", () => {
   it("renders the approval panel from the mcp registry GET", () => {
     expect(mcpDetailSource).toContain("/registry/mcp/");
     expect(mcpDetailSource).toContain("<McpToolsPanel");
-    expect(mcpDetailSource).toContain('href="/settings/resources/mcp"');
+    expect(mcpDetailSource).toContain('href="/resources/mcp"');
   });
 });

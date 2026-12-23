@@ -1,10 +1,4 @@
-// S-189: jsdom behaviour tests for the Settings page (admin + member
-// surfaces). Covers tab resolution/dispatch, the merged AI Models
-// hierarchy (groups, orphans, deprecate cascade, delete-with-conflict),
-// provider create/edit modal with pre-save connection test, AI model
-// register modal (provider model list, metadata prefill, duplicate
-// error), and the Access tab (role promote/demote with last-admin guard,
-// model grant editing with force retry).
+// Shared fixtures for the standalone pages that replaced Settings.
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +6,8 @@ import { ApiError } from "../../lib/api";
 
 const env = vi.hoisted(() => ({
   role: "platform_admin",
+  paths: [] as string[],
+  search: "",
   api: {} as Record<string, { data?: unknown; loading?: boolean; error?: string }>,
   refreshed: [] as string[],
   push: vi.fn(),
@@ -24,11 +20,12 @@ const env = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(env.search),
   useRouter: () => ({ push: env.push }),
 }));
 
 // Heavy admin panels have their own suites — stub them so this file only
-// exercises the settings page's own dispatch and inline logic.
+// exercises the pages’ role checks, routing and inline logic.
 vi.mock("../../components/PromptSettingsTab", () => ({
   OrganizationPromptTab: () => <div data-testid="org-prompt" />,
 }));
@@ -61,6 +58,7 @@ vi.mock("../../lib/auth", () => ({
 
 vi.mock("../../lib/useApi", () => ({
   useApi: (path: string) => {
+    env.paths.push(path);
     const entry = env.api[path] ?? { data: null, loading: false, error: "" };
     return {
       data: entry.data ?? null,
@@ -94,7 +92,12 @@ vi.mock("../../lib/api", async (importOriginal) => {
   };
 });
 
-import SettingsPage from "./page";
+import AIModelsPage from "../ai-models/page";
+import UsersPage from "../users/page";
+import TemplatesPage from "../templates/page";
+import PlatformSettingsPage from "../platform-settings/page";
+import PermissionsPage from "../permissions/page";
+import PreferencesPage from "../preferences/page";
 import { chooseOption } from "../../test/select";
 
 const MODELS = "/ai-models?include=usage";
@@ -140,8 +143,8 @@ beforeEach(() => {
   env.refreshed = [];
   vi.resetAllMocks();
   env.push = vi.fn();
-  // Tab switches write ?tab= into the address; start each test clean.
-  window.history.replaceState(null, "", "/settings");
+  env.paths = [];
+  env.search = "";
   env.apiGet = vi.fn().mockResolvedValue({});
   env.apiPost = vi.fn().mockResolvedValue({});
   env.probe = vi.fn().mockResolvedValue({ ok: true, reason: "connected", latency_ms: 120 });
@@ -155,132 +158,86 @@ beforeEach(() => {
   setApi("/users/u2/models", [model]);
 });
 
-describe("SettingsPage member (non-admin) surface", () => {
+describe("Read-only AI models", () => {
   beforeEach(() => {
     env.role = "user";
+    setApi("/models/me", [model]);
   });
 
-  it("shows the role notice and only member tabs", () => {
-    render(<SettingsPage />);
-    expect(screen.getByText("Settings")).toBeInTheDocument();
-    expect(screen.getByText(/signed in as/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "AI providers" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Notifications" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "AI Models" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Users" })).not.toBeInTheDocument();
-  });
-
-  it("renders the read-only provider list with status chips", () => {
+  it("lists granted models with their providers, without usage, probes or write actions", () => {
     setApi("/registry/ai-providers", [provider, deprecatedProvider]);
-    render(<SettingsPage />);
-    expect(screen.getByText("openai-prod")).toBeInTheDocument();
+    setApi(MODELS, [orphanModel]);
+    render(<AIModelsPage />);
+    expect(screen.getByRole("heading", { level: 1, name: "AI models" })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /GPT-6 Sol/ })).toBeInTheDocument();
+    expect(screen.queryByText("Orphan")).not.toBeInTheDocument();
+    expect(env.paths).toContain("/models/me");
+    expect(env.paths).not.toContain(MODELS);
     const row = screen.getByRole("article", { name: "openai-prod" });
     expect(row).toHaveTextContent("api.openai.com");
     expect(row).toHaveTextContent("OpenAI Completions");
-    // No health probe for members (the probe is admin-only).
     expect(within(row).queryByText(/Not checked|Checking/)).not.toBeInTheDocument();
     expect(env.probe).not.toHaveBeenCalled();
-    expect(screen.getByText("old-ai")).toBeInTheDocument();
-    // Member sees no Edit/Deprecate/Delete controls.
-    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Deprecate" })).not.toBeInTheDocument();
+    expect(screen.getByRole("article", { name: "old-ai" })).toHaveTextContent("Deprecated");
+    expect(screen.queryByRole("button", { name: /Edit|Deprecate|Delete|Register|Recheck/ })).not.toBeInTheDocument();
   });
 
-  it("empty + error states for the member provider list", () => {
-    setApi("/registry/ai-providers", []);
-    const { unmount } = render(<SettingsPage />);
-    expect(screen.getByText("No AI providers registered")).toBeInTheDocument();
+  it("shows an empty state or a failure without offering registration", () => {
+    setApi("/models/me", []);
+    const { unmount } = render(<AIModelsPage />);
+    expect(screen.getByText("No models granted")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Register/ })).not.toBeInTheDocument();
     unmount();
-    setApi("/registry/ai-providers", null, { error: "registry down" });
-    render(<SettingsPage />);
-    expect(screen.getByText("registry down")).toBeInTheDocument();
+    setApi("/models/me", null, { error: "model list unavailable" });
+    render(<AIModelsPage />);
+    expect(screen.getByText("model list unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("No models granted")).not.toBeInTheDocument();
   });
+});
 
-  it("member can open the Notifications tab", async () => {
-    const user = userEvent.setup();
-    render(<SettingsPage />);
-    await user.click(screen.getByRole("button", { name: "Notifications" }));
+describe("Standalone settings pages", () => {
+  it.each(["user", "platform_admin"])("opens permissions and preferences for %s", (role) => {
+    env.role = role;
+    render(<PermissionsPage />);
+    expect(screen.getByTestId("permissions")).toHaveAttribute("data-admin", String(role === "platform_admin"));
+    render(<PreferencesPage />);
     expect(screen.getByTestId("notif-prefs")).toBeInTheDocument();
   });
-});
 
-describe("SettingsPage admin tab dispatch", () => {
-  it("maps the default providers tab to the merged AI Models view", () => {
-    render(<SettingsPage />);
-    expect(screen.getByRole("button", { name: "AI Models" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Model landscape" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Providers" })).toBeInTheDocument();
-  });
-
-  it("switches between all admin tabs", async () => {
-    const user = userEvent.setup();
-    render(<SettingsPage />);
-    await user.click(screen.getByRole("button", { name: "Users" }));
-    expect(screen.getByRole("heading", { name: "Users" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Permissions" }));
-    expect(screen.getByTestId("permissions")).toHaveAttribute("data-admin", "true");
-    await user.click(screen.getByRole("button", { name: "Organization" }));
-    expect(screen.getByTestId("org-prompt")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Templates" }));
-    expect(screen.getByTestId("templates-panel")).toHaveAttribute("data-count", "0");
-    await user.click(screen.getByRole("button", { name: "Diagnostics" }));
-    expect(screen.getByTestId("diagnostics")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Platform" }));
-    expect(screen.getByTestId("platform-tab")).toBeInTheDocument();
-    // S-426: the tab bar in order, with the renamed and merged tabs.
-    expect(within(document.querySelector(".tabs") as HTMLElement).getAllByRole("button").map((b) => b.textContent)).toEqual([
-      "AI Models",
-      "Resources",
-      "Users",
-      "Permissions",
-      "Organization",
-      "Templates",
-      "Platform",
-      "Diagnostics",
-      "Notifications",
-    ]);
-  });
-
-  it("Resources tab navigates to the real resources route", async () => {
-    const user = userEvent.setup();
-    render(<SettingsPage />);
-    await user.click(screen.getByRole("button", { name: "Resources" }));
-    expect(env.push).toHaveBeenCalledWith("/settings/resources");
-  });
-
-  it("opens the tab named in ?tab= and keeps the address in step", async () => {
-    const user = userEvent.setup();
-    window.history.replaceState(null, "", "/settings?tab=platform");
-    try {
-      render(<SettingsPage />);
-      expect(screen.getByTestId("platform-tab")).toBeInTheDocument();
-      await user.click(screen.getByRole("button", { name: "Diagnostics" }));
-      expect(window.location.search).toBe("?tab=diagnostics");
-    } finally {
-      window.history.replaceState(null, "", "/");
-    }
-  });
-
-  it("S-426: the old tab names still open the renamed tabs", () => {
-    for (const [legacy, testId] of [
-      ["dead-letters", "diagnostics"],
-      ["grant-requests", "permissions"],
-      ["standing-grants", "permissions"],
-      ["prompt", "org-prompt"],
-    ]) {
-      window.history.replaceState(null, "", `/settings?tab=${legacy}`);
-      const { unmount } = render(<SettingsPage />);
-      expect(screen.getByTestId(testId)).toBeInTheDocument();
+  it("prevents a member's deep links from mounting admin panels or starting admin reads", () => {
+    env.role = "user";
+    for (const Page of [UsersPage, TemplatesPage, PlatformSettingsPage]) {
+      const { unmount } = render(<Page />);
+      expect(screen.getByText(/Only platform admins/)).toBeInTheDocument();
+      expect(screen.queryByTestId("templates-panel")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("org-prompt")).not.toBeInTheDocument();
       unmount();
     }
-    window.history.replaceState(null, "", "/");
+    expect(env.paths).toEqual([]);
+  });
+
+  it("opens templates and lets an admin switch platform sections", async () => {
+    const user = userEvent.setup();
+    render(<TemplatesPage />);
+    expect(screen.getByTestId("templates-panel")).toHaveAttribute("data-count", "0");
+    const { rerender } = render(<PlatformSettingsPage />);
+    expect(screen.getByTestId("org-prompt")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Platform" }));
+    expect(env.push).toHaveBeenCalledWith("/platform-settings?tab=platform");
+    env.search = "?tab=platform";
+    rerender(<PlatformSettingsPage />);
+    expect(screen.getByTestId("platform-tab")).toBeInTheDocument();
+    env.search = "?tab=diagnostics";
+    rerender(<PlatformSettingsPage />);
+    expect(screen.getByTestId("diagnostics")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Diagnostics" })).toHaveAttribute("aria-current", "page");
   });
 });
 
-describe("ModelHierarchyTab rendering", () => {
+describe("AI models hierarchy", () => {
   it("groups models under their provider and shows orphans separately", () => {
     setApi(MODELS, [model, orphanModel]);
-    render(<SettingsPage />);
+    render(<AIModelsPage />);
     expect(screen.getByRole("region", { name: "Unassigned models" })).toHaveTextContent("Orphan");
     // Model row: name, model id, context, input and output price, supports.
     const group = screen.getByRole("region", { name: "openai-prod models" });
@@ -295,31 +252,31 @@ describe("ModelHierarchyTab rendering", () => {
 
   it("provider with no models shows the empty hint", () => {
     setApi(MODELS, []);
-    render(<SettingsPage />);
+    render(<AIModelsPage />);
     expect(screen.getByText("No models registered under this provider yet.")).toBeInTheDocument();
   });
 
   it("empty hierarchy shows the onboarding EmptyState", () => {
     setApi("/registry/ai-providers", []);
     setApi(MODELS, []);
-    render(<SettingsPage />);
+    render(<AIModelsPage />);
     expect(screen.getByText("No AI models registered")).toBeInTheDocument();
   });
 
   it("surfaces provider and model fetch errors", () => {
     setApi("/registry/ai-providers", null, { error: "prov boom" });
     setApi(MODELS, null, { error: "model boom" });
-    render(<SettingsPage />);
+    render(<AIModelsPage />);
     expect(screen.getByText("prov boom")).toBeInTheDocument();
     expect(screen.getByText("model boom")).toBeInTheDocument();
   });
 });
 
-describe("AI models tab (S-401)", () => {
+describe("AI models (S-401)", () => {
   it("probes each active provider and shows health and latency", async () => {
     setApi("/registry/ai-providers", [provider, deprecatedProvider]);
     env.probe.mockResolvedValue({ ok: false, reason: "auth_failed", latency_ms: 1420, detail: "HTTP 401" });
-    render(<SettingsPage />);
+    render(<AIModelsPage />);
     const row = screen.getByRole("article", { name: "openai-prod" });
     expect(await within(row).findByText(/Auth failed/)).toBeInTheDocument();
     expect(row).toHaveTextContent("1.4 s");
@@ -334,7 +291,7 @@ describe("AI models tab (S-401)", () => {
 
   it("Recheck probes the provider again", async () => {
     const user = userEvent.setup();
-    render(<SettingsPage />);
+    render(<AIModelsPage />);
     const row = screen.getByRole("article", { name: "openai-prod" });
     expect(await within(row).findByText(/Healthy/)).toBeInTheDocument();
     expect(row).toHaveTextContent("120 ms");
@@ -349,7 +306,7 @@ describe("AI models tab (S-401)", () => {
       { ...model, used_by: [{ agent_id: "a1", agent_name: "Alpha", squad_id: "s1", slot: "primary" }] },
       { ...model, id: "m3", display_name: "Mini", model_name: "mini-1", context_window: 0, used_by: [] },
     ]);
-    render(<SettingsPage />);
+    render(<AIModelsPage />);
     expect(screen.getByRole("figure", { name: "Model landscape" })).toBeInTheDocument();
     expect(screen.getByLabelText(/GPT-6 Sol, openai-prod: 200K context, \$10\.00 output per 1M, 1 agents/)).toBeInTheDocument();
     expect(screen.getByText(/Not plotted .*: Mini/)).toBeInTheDocument();
@@ -362,7 +319,7 @@ describe("Model deprecate + delete flows", () => {
   it("deprecating a model shows the cascade report and can dismiss it", async () => {
     const user = userEvent.setup();
     env.apiPost.mockResolvedValue({ affected_users: 2, affected_agents: 1 });
-    render(<SettingsPage />);
+    render(<AIModelsPage />);
     const row = screen.getByRole("row", { name: /GPT-6 Sol/ });
     await user.click(row.querySelector("button.btn-danger") as HTMLElement);
     const report = await screen.findByText(/agent\(s\) and .* user\(s\) affected/);
@@ -374,7 +331,7 @@ describe("Model deprecate + delete flows", () => {
   it("deprecate failure surfaces the error text", async () => {
     const user = userEvent.setup();
     env.apiPost.mockRejectedValue(new Error("nope"));
-    render(<SettingsPage />);
+    render(<AIModelsPage />);
     const row = screen.getByRole("row", { name: /GPT-6 Sol/ });
     await user.click(row.querySelector("button.btn-danger") as HTMLElement);
     expect(await screen.findByText("Deprecate failed: nope")).toBeInTheDocument();
@@ -388,7 +345,7 @@ describe("Model deprecate + delete flows", () => {
     env.apiDelete
       .mockRejectedValueOnce(new ApiError(409, "model in use", { error: "in_use", usage }))
       .mockResolvedValueOnce(undefined);
-    render(<SettingsPage />);
+    render(<AIModelsPage />);
     const row = screen.getByRole("row", { name: /GPT-6 Sol/ });
     const deleteBtn = [...row.querySelectorAll("button")].find((b) => b.textContent === "Delete") as HTMLElement;
     await user.click(deleteBtn);
@@ -401,7 +358,7 @@ describe("Model deprecate + delete flows", () => {
   it("delete error that is not a conflict shows an inline alert", async () => {
     const user = userEvent.setup();
     env.apiDelete.mockRejectedValue(new Error("forbidden"));
-    render(<SettingsPage />);
+    render(<AIModelsPage />);
     const row = screen.getByRole("row", { name: /GPT-6 Sol/ });
     const deleteBtn = [...row.querySelectorAll("button")].find((b) => b.textContent === "Delete") as HTMLElement;
     await user.click(deleteBtn);
@@ -410,7 +367,7 @@ describe("Model deprecate + delete flows", () => {
 
   it("deprecating a provider from the group header posts the deprecate route", async () => {
     const user = userEvent.setup();
-    render(<SettingsPage />);
+    render(<AIModelsPage />);
     const header = screen.getByRole("article", { name: "openai-prod" });
     await user.click(within(header).getByRole("button", { name: "Deprecate" }));
     expect(env.apiPost).toHaveBeenCalledWith("/registry/ai-providers/p1/deprecate", "tok", {});
@@ -421,7 +378,7 @@ describe("ProviderModal (register + edit + connection test)", () => {
   it("register flow: validation, test connection, and payload omits blank key", async () => {
     const user = userEvent.setup();
     env.apiPost.mockResolvedValue({ ok: true, reason: "ok", latency_ms: 42, detail: "" });
-    render(<SettingsPage />);
+    render(<AIModelsPage />);
     await user.click(screen.getByRole("button", { name: "+ Register provider" }));
     const dialog = await screen.findByRole("dialog", { name: "Register AI provider" });
     const submit = screen.getByRole("button", { name: "Register" }) as HTMLButtonElement;
@@ -443,7 +400,7 @@ describe("ProviderModal (register + edit + connection test)", () => {
 
   it("edit flow sends the PATCH and includes a typed key only", async () => {
     const user = userEvent.setup();
-    render(<SettingsPage />);
+    render(<AIModelsPage />);
     const header = screen.getByRole("article", { name: "openai-prod" });
     await user.click(within(header).getByRole("button", { name: "Edit" }));
     const dialog = await screen.findByRole("dialog", { name: /Edit provider/ });
@@ -472,7 +429,7 @@ describe("ProviderModal (register + edit + connection test)", () => {
       id: "p1",
       gateway_models: { updated: ["gpt-a"], unchanged: [], missing: [], failed: [{ model: "gpt-b", error: "x" }] },
     });
-    render(<SettingsPage />);
+    render(<AIModelsPage />);
     const header = screen.getByRole("article", { name: "openai-prod" });
     await user.click(within(header).getByRole("button", { name: "Edit" }));
     const dialog = await screen.findByRole("dialog", { name: /Edit provider/ });
@@ -485,7 +442,7 @@ describe("ProviderModal (register + edit + connection test)", () => {
   it("failed save surfaces the error and keeps the modal open", async () => {
     const user = userEvent.setup();
     env.apiPost.mockRejectedValue(new Error("dup name"));
-    render(<SettingsPage />);
+    render(<AIModelsPage />);
     await user.click(screen.getByRole("button", { name: "+ Register provider" }));
     const dialog = await screen.findByRole("dialog", { name: "Register AI provider" });
     await user.type(within(dialog).getByLabelText(/Name/), "x");
@@ -503,7 +460,7 @@ describe("AIModelModal register flow", () => {
       if (path.includes("/models")) return { models: ["gpt-6-sol", "gpt-6-mini"] };
       return {};
     });
-    render(<SettingsPage />);
+    render(<AIModelsPage />);
     await user.click(screen.getByRole("button", { name: "+ Register model" }));
     const dialog = await screen.findByRole("dialog", { name: "Register AI model" });
     await chooseOption(within(dialog).getByLabelText(/Provider \(credential holder\)/), "p1");
@@ -519,7 +476,7 @@ describe("AIModelModal register flow", () => {
   it("model list fetch failure falls back to a manual name input", async () => {
     const user = userEvent.setup();
     env.apiGet.mockRejectedValue(new Error("list down"));
-    render(<SettingsPage />);
+    render(<AIModelsPage />);
     await user.click(screen.getByRole("button", { name: "+ Register model" }));
     const dialog = await screen.findByRole("dialog", { name: "Register AI model" });
     await chooseOption(within(dialog).getByLabelText(/Provider \(credential holder\)/), "p1");
@@ -532,7 +489,7 @@ describe("AIModelModal register flow", () => {
       .mockResolvedValueOnce({ ok: true, reason: "ok", latency_ms: 7, detail: "PONG" })
       .mockRejectedValueOnce(new ApiError(409, "exists", { error: { code: "duplicate_model" } }))
       .mockResolvedValueOnce({});
-    render(<SettingsPage />);
+    render(<AIModelsPage />);
     await user.click(screen.getByRole("button", { name: "+ Register model" }));
     const dialog = await screen.findByRole("dialog", { name: "Register AI model" });
     await chooseOption(within(dialog).getByLabelText(/Provider \(credential holder\)/), "p1");
@@ -554,7 +511,7 @@ describe("AIModelModal register flow", () => {
 
   it("thinking levels: one row per level, the default is tagged, and the row buttons are styled", async () => {
     const user = userEvent.setup();
-    render(<SettingsPage />);
+    render(<AIModelsPage />);
     await user.click(screen.getByRole("button", { name: "+ Register model" }));
     const dialog = await screen.findByRole("dialog", { name: "Register AI model" });
     expect(within(dialog).getByText(/No thinking levels/)).toBeInTheDocument();
@@ -584,7 +541,7 @@ describe("AIModelModal register flow", () => {
       }
       return { models: [] };
     });
-    render(<SettingsPage />);
+    render(<AIModelsPage />);
     await user.click(screen.getByRole("button", { name: "+ Register model" }));
     const dialog = await screen.findByRole("dialog", { name: "Register AI model" });
     await chooseOption(within(dialog).getByLabelText(/Provider \(credential holder\)/), "p1");
@@ -596,11 +553,9 @@ describe("AIModelModal register flow", () => {
   });
 });
 
-describe("AccessTab users, roles and grants", () => {
-  it("lists users with roles and marks the current user", async () => {
-    render(<SettingsPage />);
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Users" }));
+describe("Users, roles and grants", () => {
+  it("lists users with roles and marks the current user", () => {
+    render(<UsersPage />);
     expect(screen.getByText("(you)")).toBeInTheDocument();
     // S-475: the role is a tag in words, the email its own line.
     expect(screen.getByText("ross@x.io")).toBeInTheDocument();
@@ -612,8 +567,7 @@ describe("AccessTab users, roles and grants", () => {
 
   it("demote goes through confirm and PATCHes the role", async () => {
     const user = userEvent.setup();
-    render(<SettingsPage />);
-    await user.click(screen.getByRole("button", { name: "Users" }));
+    render(<UsersPage />);
     await user.click(screen.getByRole("button", { name: "Demote" }));
     const dialog = await screen.findByRole("dialog", { name: /Demote Ross/ });
     // The self-role warning is shown in the dialog body.
@@ -625,8 +579,7 @@ describe("AccessTab users, roles and grants", () => {
   it("last-admin 409 surfaces the lockout warning", async () => {
     const user = userEvent.setup();
     env.apiPatch.mockRejectedValue(new ApiError(409, "last_admin", {}));
-    render(<SettingsPage />);
-    await user.click(screen.getByRole("button", { name: "Users" }));
+    render(<UsersPage />);
     await user.click(screen.getByRole("button", { name: "Demote" }));
     const dialog = await screen.findByRole("dialog", { name: /Demote Ross/ });
     await user.click(within(dialog).getByRole("button", { name: "Demote" }));
@@ -636,8 +589,7 @@ describe("AccessTab users, roles and grants", () => {
   it("grant editor toggles models, shows the diff and saves with PUT", async () => {
     const user = userEvent.setup();
     setApi("/ai-models?status=active", [model, orphanModel]);
-    render(<SettingsPage />);
-    await user.click(screen.getByRole("button", { name: "Users" }));
+    render(<UsersPage />);
     const manageBtns = screen.getAllByRole("button", { name: "Manage models" });
     await user.click(manageBtns[1]); // second row = Kim (u2)
     const dialog = screen.getByRole("dialog", { name: /Models for Kim/ });
@@ -650,7 +602,7 @@ describe("AccessTab users, roles and grants", () => {
     await waitFor(() =>
       expect(env.apiPut).toHaveBeenCalledWith("/users/u2/models", "tok", { model_ids: ["m1", "m2"] }),
     );
-    // Save closes the dialog and says so on the Users tab.
+    // Save closes the dialog and says so on the Users page.
     expect(await screen.findByText(/Model access saved for Kim/)).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: /Models for Kim/ })).not.toBeInTheDocument();
   });
@@ -663,8 +615,7 @@ describe("AccessTab users, roles and grants", () => {
     env.apiPut
       .mockRejectedValueOnce(new ApiError(409, "in use", { error: "in_use", usage }))
       .mockResolvedValueOnce({});
-    render(<SettingsPage />);
-    await user.click(screen.getByRole("button", { name: "Users" }));
+    render(<UsersPage />);
     const manageBtns = screen.getAllByRole("button", { name: "Manage models" });
     await user.click(manageBtns[1]);
     const grantedCheck = screen.getByRole("checkbox", { name: /GPT-6 Sol/ }) as HTMLInputElement;
@@ -677,17 +628,13 @@ describe("AccessTab users, roles and grants", () => {
     );
   });
 
-  it("empty and error states for the users list", async () => {
-    const user = userEvent.setup();
+  it("empty and error states for the users list", () => {
     setApi("/users", []);
-    const { unmount } = render(<SettingsPage />);
-    await user.click(screen.getByRole("button", { name: "Users" }));
+    const { unmount } = render(<UsersPage />);
     expect(screen.getByText("No users found")).toBeInTheDocument();
     unmount();
     setApi("/users", null, { error: "db down" });
-    render(<SettingsPage />);
-    await user.click(screen.getByRole("button", { name: "Users" }));
+    render(<UsersPage />);
     expect(screen.getByText(/Could not load users/)).toBeInTheDocument();
   });
 });
-

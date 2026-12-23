@@ -34,7 +34,7 @@ const CAUSES: Record<DeadLetterCauseKey, DeadLetterCause> = {
   auth: {
     key: "auth",
     label: "Provider rejected the API key",
-    hint: "Update the key in Settings > AI Models and recheck the provider.",
+    hint: "Update the key on the AI models page and recheck the provider.",
   },
   "model-missing": {
     key: "model-missing",
