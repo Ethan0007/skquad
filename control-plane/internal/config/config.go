@@ -105,6 +105,12 @@ type Config struct {
 	// the agent API reports that pod's state. Default false: the shared
 	// browser-service keeps serving every agent.
 	BrowserPerAgent bool // SKQUAD_BROWSER_PER_AGENT, default false
+	// BrowserMaxPerSquad (S-507) is the platform default for how many of
+	// a squad's agents may run a browser at once, shown on a squad's
+	// browser settings when the squad has none of its own. The chart sets
+	// it from browserService.perAgent.maxPerSquad, the value the operator
+	// enforces; 0 means no limit.
+	BrowserMaxPerSquad int // SKQUAD_BROWSER_MAX_PER_SQUAD, default 3
 
 	// LiteLLM gateway management
 	LiteLLMAdminURL      string // URL used by the API server for LiteLLM key management
@@ -131,6 +137,13 @@ type Config struct {
 	// fetch path — a safe rollback for deployments without a gateway.
 	ToolGatewayURL     string // SKQUAD_TOOL_GATEWAY_URL, e.g. http://tool-gateway.skquad-system.svc.cluster.local:8080
 	WebFetchViaGateway bool   // SKQUAD_WEBFETCH_VIA_GATEWAY, default true
+
+	// ADR-0033 step 2: web_search and the wait_for polls go through the
+	// tool gateway when these are true and ToolGatewayURL is set (the
+	// polls also need GatewayInternalToken). Both default to false; the
+	// chart turns them on after the gateway rollout is verified.
+	WebSearchViaGateway bool // SKQUAD_WEBSEARCH_VIA_GATEWAY, default false
+	WaitForViaGateway   bool // SKQUAD_WAITFOR_VIA_GATEWAY, default false
 
 	// TG-5 slice B2a: CP→gateway trusted-internal shared secret used for
 	// the reverse (control-plane-initiated) direction, e.g. MCP tool
@@ -327,6 +340,7 @@ func load(checkAuth bool) (*Config, error) {
 		ControlPlaneURL:           os.Getenv("SKQUAD_CONTROL_PLANE_URL"),
 		LLMGatewayURL:             os.Getenv("SKQUAD_LLM_GATEWAY_URL"),
 		BrowserPerAgent:           envBool("SKQUAD_BROWSER_PER_AGENT", false),
+		BrowserMaxPerSquad:        envInt("SKQUAD_BROWSER_MAX_PER_SQUAD", 3),
 		LiteLLMAdminURL:           os.Getenv("SKQUAD_LITELLM_ADMIN_URL"),
 		LiteLLMMasterKey:          os.Getenv("SKQUAD_LITELLM_MASTER_KEY"),
 		GatewayCallbackToken:      os.Getenv("SKQUAD_GATEWAY_CALLBACK_TOKEN"),
@@ -334,6 +348,8 @@ func load(checkAuth bool) (*Config, error) {
 		PlatformServices:          parsePlatformServices(os.Getenv("SKQUAD_PLATFORM_SERVICES")),
 		ToolGatewayURL:            strings.TrimRight(strings.TrimSpace(os.Getenv("SKQUAD_TOOL_GATEWAY_URL")), "/"),
 		WebFetchViaGateway:        envBool("SKQUAD_WEBFETCH_VIA_GATEWAY", true),
+		WebSearchViaGateway:       envBool("SKQUAD_WEBSEARCH_VIA_GATEWAY", false),
+		WaitForViaGateway:         envBool("SKQUAD_WAITFOR_VIA_GATEWAY", false),
 		GatewayInternalToken:      strings.TrimSpace(os.Getenv("SKQUAD_GATEWAY_INTERNAL_TOKEN")),
 		DriftIngestToken:          strings.TrimSpace(os.Getenv("SKQUAD_DRIFT_INGEST_TOKEN")),
 		SearchBraveAPIKey:         strings.TrimSpace(os.Getenv("SKQUAD_SEARCH_BRAVE_API_KEY")),

@@ -12,6 +12,7 @@ import { EmptyState } from "../../../../components/EmptyState";
 import { SquadContextSection } from "../../../../components/SquadContextSection";
 import { SquadAccessGrantsPanel } from "../../../../components/SquadAccessGrantsPanel";
 import { SquadHostsSection } from "../../../../components/SquadHostsSection";
+import { SquadBrowsersSection } from "../../../../components/SquadBrowsersSection";
 import { SettingsNav, SettingsSaveBar, SettingsSection, UnitInput, type SettingsNavSection } from "../../../../components/SettingsLayout";
 import { useApi } from "../../../../lib/useApi";
 import { useAuth } from "../../../../lib/auth";
@@ -124,9 +125,7 @@ export default function SquadSettingsPage() {
                 title="Access grants"
                 hint="Who may talk to this squad's agents, add tasks or ping them."
               >
-                <div className="settings-card settings-card-pad settings-embedded">
-                  <SquadAccessGrantsPanel squadId={squadId} agents={agents.data ?? []} />
-                </div>
+                <SquadAccessGrantsPanel squadId={squadId} agents={agents.data ?? []} />
               </SettingsSection>
             ) : null}
 
@@ -141,6 +140,20 @@ export default function SquadSettingsPage() {
               >
                 <div className="settings-card settings-card-pad settings-embedded">
                   <SquadHostsSection squadId={squadId} token={token} readOnly={!isOwner} />
+                </div>
+              </SettingsSection>
+            ) : null}
+
+            {/* S-507: how many of the squad's agents may run a browser at
+                once. The owner or a platform admin sets it. */}
+            {canManage && token ? (
+              <SettingsSection
+                id="squad-browsers"
+                title="Browsers"
+                hint="How many agents can have a browser running at the same time."
+              >
+                <div className="settings-card settings-card-pad settings-embedded">
+                  <SquadBrowsersSection squadId={squadId} token={token} />
                 </div>
               </SettingsSection>
             ) : null}
@@ -217,7 +230,12 @@ function squadSettingsSections(canManage: boolean, isOwner: boolean): SettingsNa
         ]
       : []),
     ...(isOwner ? [{ id: "squad-access", label: "Access grants" }] : []),
-    ...(canManage ? [{ id: "squad-internet", label: "Internet access" }] : []),
+    ...(canManage
+      ? [
+          { id: "squad-internet", label: "Internet access" },
+          { id: "squad-browsers", label: "Browsers" },
+        ]
+      : []),
     { id: "squad-context", label: "Squad context" },
     { id: "squad-danger", label: "Danger zone", danger: true },
   ];
