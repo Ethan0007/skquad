@@ -37,9 +37,10 @@ describe("RESOURCE_SECTIONS", () => {
   });
 
   it("maps old category keys to section anchors", () => {
-    expect(resourceSectionHref("ssh")).toBe("/settings/resources#res-ssh");
-    expect(resourceSectionHref("knowledge-bases")).toBe("/settings/resources#res-knowledge-bases");
-    expect(resourceSectionHref("nope")).toBe("/settings/resources");
+    expect(resourceSectionHref("ssh")).toBe("/resources#res-ssh");
+    expect(resourceSectionHref("knowledge-bases")).toBe("/resources#res-knowledge-bases");
+    expect(resourceSectionHref("ssh", "?q=shell")).toBe("/resources?q=shell#res-ssh");
+    expect(resourceSectionHref("nope")).toBe("/resources");
     expect(findResourceSection(undefined)).toBeUndefined();
   });
 });
