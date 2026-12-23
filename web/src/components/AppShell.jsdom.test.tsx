@@ -4,7 +4,8 @@
 // visibility per route.
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { collapseKey } from "../lib/collapsible";
 
 const env = vi.hoisted(() => ({
   pathname: "/dashboard",
@@ -39,7 +40,7 @@ vi.mock("../lib/useAttention", () => ({
 }));
 
 const DATA: Record<string, unknown> = {
-  "/squads": [{ id: "sq1", name: "Alpha Squad" }],
+  "/squads": [{ id: "sq1", name: "Alpha Squad", owner_id: "u1" }],
   "/squads?all=true": [
     { id: "sq1", name: "Alpha Squad", owner_id: "u2" },
     { id: "sq2", name: "Beta Squad", owner_id: "u3" },
@@ -79,14 +80,24 @@ vi.mock("./NotificationBell", () => ({
 vi.mock("./ThemeToggle", () => ({
   ThemeToggle: () => <div data-testid="theme-toggle" />,
 }));
-vi.mock("./SquadTabs", () => ({
-  SquadTabs: () => <div data-testid="squad-tabs" />,
-}));
 vi.mock("./UserMenu", () => ({
   UserMenu: () => <div data-testid="user-menu" />,
 }));
 
 import { AppShell } from "./AppShell";
+
+function smallScreen(mode: "phone" | "tablet") {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: mode === "phone" || query.includes("900px"),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.localStorage.removeItem(collapseKey("sidebar"));
+});
 
 beforeEach(() => {
   env.pathname = "/dashboard";
@@ -154,8 +165,39 @@ describe("AppShell primary rail", () => {
     expect(rail.getByRole("link", { name: "Squads" }).className).not.toContain("active");
   });
 
-  it("toggles the mobile drawer open and closed", async () => {
-    const { container } = render(
+  it.each([
+    { role: "member", admin: [] },
+    { role: "platform_admin", admin: ["/users", "/templates", "/audit", "/platform-settings"] },
+  ])("orders the groups and shows the permitted pages for $role", ({ role, admin }) => {
+    env.user = { id: "u1", role };
+    render(<AppShell>Dashboard</AppShell>);
+    const rail = screen.getByRole("navigation", { name: "Primary navigation" });
+    const links = Array.from(rail.querySelectorAll(".nav-item"), (a) => a.getAttribute("href"));
+    expect(links).toEqual([
+      "/dashboard", "/inbox", "/squads", "/agents",
+      "/resources", "/ai-models", "/permissions", "/costs", ...admin, "/preferences",
+    ]);
+    expect(Array.from(rail.querySelectorAll(".rail-label"), (el) => el.textContent))
+      .toEqual(admin.length ? ["Work", "Governance", "Admin"] : ["Work", "Governance"]);
+  });
+
+  it("remembers the icon-only rail and keeps its links available by name", async () => {
+    const { unmount } = render(<AppShell>Dashboard</AppShell>);
+    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar", expanded: true }));
+    expect(localStorage.getItem(collapseKey("sidebar"))).toBe("0");
+    unmount();
+    env.pathname = "/resources/tools/exec";
+    const { container } = render(<AppShell>Tool</AppShell>);
+    expect(container.querySelector(".shell")).toHaveClass("rail-collapsed");
+    const menu = within(screen.getByRole("navigation", { name: "Primary navigation" }));
+    expect(menu.getByRole("link", { name: "Resources", current: "page" })).toHaveAttribute("href", "/resources");
+    await userEvent.click(screen.getByRole("button", { name: "Expand sidebar", expanded: false }));
+    expect(container.querySelector(".shell")).not.toHaveClass("rail-collapsed");
+  });
+
+  it("toggles the tablet drawer open and closed", async () => {
+    smallScreen("tablet");
+    render(
       <AppShell>
         <p>x</p>
       </AppShell>,
@@ -163,21 +205,21 @@ describe("AppShell primary rail", () => {
     const btn = screen.getByRole("button", { name: "Open menu" });
     expect(btn).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(btn);
-    expect(container.querySelector(".shell")).toHaveClass("drawer-open");
+    expect(screen.getByRole("dialog", { name: "Navigation menu" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Close menu" }));
-    expect(container.querySelector(".shell")).not.toHaveClass("drawer-open");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("renders breadcrumbs with the current page marked", () => {
-    env.pathname = "/settings";
+    env.pathname = "/preferences";
     render(
       <AppShell>
         <p>x</p>
       </AppShell>,
     );
     const crumbNav = screen.getByRole("navigation", { name: "Breadcrumb" });
-    expect(crumbNav).toHaveTextContent("Settings");
-    expect(crumbNav.querySelector('[aria-current="page"]')).toHaveTextContent("Settings");
+    expect(crumbNav).toHaveTextContent("Preferences");
+    expect(crumbNav.querySelector('[aria-current="page"]')).toHaveTextContent("Preferences");
   });
 
   it("shows SquadTabs on squad routes but not on agent detail routes", () => {
@@ -187,7 +229,7 @@ describe("AppShell primary rail", () => {
         <p>x</p>
       </AppShell>,
     );
-    expect(screen.getByTestId("squad-tabs")).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Squad sections" })).toBeInTheDocument();
     unmount();
     env.pathname = "/squads/sq1/agents/ag1";
     render(
@@ -195,7 +237,17 @@ describe("AppShell primary rail", () => {
         <p>x</p>
       </AppShell>,
     );
-    expect(screen.queryByTestId("squad-tabs")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Squad sections" })).not.toBeInTheDocument();
+  });
+
+  it("links the owner's audit trail from the squad header without adding an Admin menu", () => {
+    env.pathname = "/squads/sq1";
+    const { rerender } = render(<AppShell>Overview</AppShell>);
+    expect(screen.getByRole("link", { name: "Audit trail" })).toHaveAttribute("href", "/audit?squad_id=sq1");
+    expect(screen.queryByText("Admin")).not.toBeInTheDocument();
+    env.user = { id: "another-member", role: "member" };
+    rerender(<AppShell>Overview</AppShell>);
+    expect(screen.queryByRole("link", { name: "Audit trail" })).not.toBeInTheDocument();
   });
 
   it("as a platform admin resolves any squad's name in the breadcrumbs", () => {
@@ -211,20 +263,21 @@ describe("AppShell primary rail", () => {
   });
 
   it("closes the open drawer when the route changes", async () => {
-    const { container, rerender } = render(
+    smallScreen("phone");
+    const { rerender } = render(
       <AppShell>
         <p>x</p>
       </AppShell>,
     );
-    await userEvent.click(screen.getByRole("button", { name: "Open menu" }));
-    expect(container.querySelector(".shell")).toHaveClass("drawer-open");
-    env.pathname = "/settings";
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.getByRole("dialog", { name: "Navigation menu" })).toBeInTheDocument();
+    env.pathname = "/preferences";
     rerender(
       <AppShell>
         <p>x</p>
       </AppShell>,
     );
-    expect(container.querySelector(".shell")).not.toHaveClass("drawer-open");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("shows the T-<n> task ref in breadcrumbs on task routes", () => {
@@ -235,5 +288,39 @@ describe("AppShell primary rail", () => {
       </AppShell>,
     );
     expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent("T-42");
+  });
+});
+
+describe("AppShell phone navigation", () => {
+  beforeEach(() => smallScreen("phone"));
+
+  it("keeps the four primary links in order and marks the current route", () => {
+    env.pathname = "/squads/sq1/agents/ag1";
+    env.inboxUnread = 120;
+    render(<AppShell>Agent</AppShell>);
+    const bar = within(screen.getByRole("navigation", { name: "Primary navigation" }));
+    expect(bar.getAllByRole("link").map((link) => link.textContent)).toEqual(["Home", "Inbox99+", "Squads", "Agents"]);
+    expect(bar.getByRole("link", { name: "Inbox, 120 unread" })).toHaveAttribute("href", "/inbox");
+    expect(bar.getByRole("link", { current: "page" })).toHaveAttribute("href", "/agents");
+    expect(bar.getByRole("button", { name: "More" })).not.toHaveAttribute("aria-current");
+    expect(screen.queryByTestId("theme-toggle")).not.toBeInTheDocument();
+  });
+
+  it.each(["member", "platform_admin"])("opens theme and role-specific links in More for %s", async (role) => {
+    env.user = { id: "u1", role };
+    env.pathname = "/ai-models";
+    render(<AppShell>Models</AppShell>);
+    const more = screen.getByRole("button", { name: "More", current: "location" });
+    await userEvent.click(more);
+    const drawer = within(screen.getByRole("dialog", { name: "Navigation menu" }));
+    expect(drawer.getByTestId("theme-toggle")).toBeInTheDocument();
+    expect(drawer.getByTestId("user-menu")).toBeInTheDocument();
+    expect(drawer.getByRole("link", { current: "page" })).toHaveAttribute("href", "/ai-models");
+    expect(drawer.getByRole("link", { name: "Preferences" })).toHaveAttribute("href", "/preferences");
+    expect(drawer.queryByRole("link", { name: "Inbox" })).not.toBeInTheDocument();
+    expect(!!drawer.queryByText("Admin")).toBe(role === "platform_admin");
+    expect(!!drawer.queryByRole("link", { name: "Audit trail" })).toBe(role === "platform_admin");
+    await userEvent.click(drawer.getByRole("button", { name: "Close menu" }));
+    expect(more).toHaveAttribute("aria-expanded", "false");
   });
 });
