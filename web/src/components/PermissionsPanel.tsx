@@ -153,7 +153,7 @@ function RequestDetail({ request }: { readonly request: GrantRequest }) {
             ))}
           </dl>
         ) : (
-          <p className="perm-detail-text">The resource's default scope.</p>
+          <p className="perm-detail-text">The resource&apos;s default scope.</p>
         )}
       </div>
       {request.denied_reason ? (
@@ -482,7 +482,7 @@ export function PermissionsPanel({ isAdmin }: { readonly isAdmin: boolean }) {
     <section className="permissions" aria-labelledby="perm-title">
       <div className="diag-head">
         <div>
-          <h2 id="perm-title">Permissions</h2>
+          <h1 id="perm-title" className="page-title">Permissions</h1>
           <p>Who may use what: requests waiting for a decision, and the tools agents may call without asking.</p>
         </div>
         <div className="diag-head-actions">
