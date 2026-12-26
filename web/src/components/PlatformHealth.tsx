@@ -5,8 +5,9 @@
 import Link from "next/link";
 import { EmptyState } from "./EmptyState";
 import { IconChevronDown } from "./icons";
-import { formatRelativeTime } from "../lib/format";
+import { formatRelativeTime, plural } from "../lib/format";
 import {
+  conditionText,
   errorSource,
   errorText,
   errorWhere,
@@ -18,6 +19,7 @@ import {
   servicesSummary,
   type AttentionTile,
   type DashboardHealthPayload,
+  type PlatformCondition,
   type PlatformService,
 } from "../lib/dashboardHealth";
 
@@ -61,26 +63,38 @@ export function NeedsAttention({ tiles, checksIncomplete }: {
 
 export function PlatformServices({
   services,
+  conditions = [],
   checkedAt,
   now,
 }: {
   readonly services: readonly PlatformService[];
+  readonly conditions?: readonly PlatformCondition[];
   readonly checkedAt?: string;
   readonly now: number;
 }) {
   const issues = services.filter((svc) => svc.status !== "healthy");
+  // A platform warning can appear even when every reported service is healthy.
+  const affected = [...issues, ...conditions].map((item) => item.id).join(",");
+  const hasWarnings = issues.length > 0 || conditions.length > 0;
   const summary = services.length > 0 ? servicesSummary(services) : "No service status";
   const checked = checkedAt ? ` · checked ${formatRelativeTime(checkedAt)}` : "";
   return (
     <section className="card dashboard-checks" aria-labelledby="dashboard-services">
-      <details key={issues.map((svc) => svc.id).join(",")} open={issues.length > 0}>
+      <details key={affected} open={hasWarnings}>
         <summary className="dashboard-section-head">
           <h2 id="dashboard-services">Platform services</h2>
-          <span className={issues.length || !services.length ? "checks-warning" : "checks-clear"}>
-            {summary}<span className="dashboard-section-sub">{checked}</span>
+          <span className={hasWarnings || !services.length ? "checks-warning" : "checks-clear"}>
+            {summary}
+            {conditions.length > 0 ? <span> · {plural(conditions.length, "warning")}</span> : null}
+            <span className="dashboard-section-sub">{checked}</span>
           </span>
           <IconChevronDown size={16} />
         </summary>
+        {conditions.map((condition) => (
+          <output key={condition.id} className="notice warn">
+            {conditionText(condition)}
+          </output>
+        ))}
         {services.length === 0 ? (
           <EmptyState title="This install does not report the status of its services." />
         ) : (

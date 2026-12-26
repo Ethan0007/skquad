@@ -1329,7 +1329,7 @@ html:has(.shell-menu-drawer[open]) {
   .content-col:has(.dashboard) .topbar {
     padding-left: calc(var(--space-7) + var(--space-4));
   }
-  
+
   .rail-theme {
     display: flex;
     align-items: center;

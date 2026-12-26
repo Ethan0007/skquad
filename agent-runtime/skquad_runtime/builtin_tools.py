@@ -3043,6 +3043,19 @@ def _validate_wait_deadline(deadline: str) -> str:
     return ""
 
 
+def _wait_url_problem(url: str, resource_id: str) -> str:
+    """Error message for a bad wait url, "" when valid. With resource_id
+    the url is a path under the API resource (a single leading /, never
+    a protocol-relative //host); without it, an absolute https:// URL."""
+    if resource_id:
+        if url.startswith("/") and not url.startswith("//"):
+            return ""
+        return "wait_for add: with resource_id, url must be a path starting with /"
+    if url.startswith("https://"):
+        return ""
+    return "wait_for add: url must be an absolute https:// URL"
+
+
 def _arg_str(call: ToolCall, name: str) -> str:
     """One string argument, trimmed (extracted from _add: each `or` in
     the inline form counted as a branch for S3776)."""
@@ -3109,8 +3122,11 @@ class WaitTool:
                         "'status', equals='success'), or {contains} "
                         "matches a substring of the body; optional "
                         "status_code pins the HTTP status (default any "
-                        "2xx). Use bearer for private APIs. deadline is "
-                        "RFC3339, at most 30 days out."
+                        "2xx). For a private API, pass resource_id (an "
+                        "API resource you hold a grant to) and a path "
+                        "under it as url; the platform adds the "
+                        "resource's credential. Never put a token in "
+                        "url. deadline is RFC3339, at most 30 days out."
                     ),
                     "parameters": {
                         "type": "object",
@@ -3126,11 +3142,17 @@ class WaitTool:
                             },
                             "url": {
                                 "type": "string",
-                                "description": "add: absolute https:// URL to poll.",
+                                "description": (
+                                    "add: absolute https:// URL to poll, or "
+                                    "with resource_id a path starting with /."
+                                ),
                             },
-                            "bearer": {
+                            "resource_id": {
                                 "type": "string",
-                                "description": "add: optional bearer token sent to the endpoint.",
+                                "description": (
+                                    "add: id of an API resource you hold a "
+                                    "grant to; url is then a path under it."
+                                ),
                             },
                             "task_id": {
                                 "type": "string",
@@ -3183,8 +3205,10 @@ class WaitTool:
 
     def _add(self, call: ToolCall) -> ToolResult:
         url = _arg_str(call, "url")
-        if not url.startswith("https://"):
-            return ToolResult(content="wait_for add: url must be an absolute https:// URL", ok=False)
+        resource_id = _arg_str(call, "resource_id")
+        url_err = _wait_url_problem(url, resource_id)
+        if url_err:
+            return ToolResult(content=url_err, ok=False)
         interval, interval_err = _parse_wait_interval(
             call.arguments.get("interval_seconds", WAIT_MIN_INTERVAL_SECONDS)
         )
@@ -3207,9 +3231,8 @@ class WaitTool:
         title = _arg_str(call, "title")
         if title:
             body["title"] = title
-        bearer = _arg_str(call, "bearer")
-        if bearer:
-            body["bearer"] = bearer
+        if resource_id:
+            body["resource_id"] = resource_id
         task_id = _arg_str(call, "task_id")
         if task_id:
             body["task_id"] = task_id

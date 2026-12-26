@@ -4951,3 +4951,68 @@ D
   - web: 177 files and 2,521 tests pass.
   - agent-runtime: the only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally).
 - Next: PR, CI, review by Sherlock. After the merge, check that the main scan has no encoding warning.
+
+## 2026-12-23 14:39 ACDT — S-513 Sonar: the 4 findings from the menu regroup (#1184)
+- Objective: main 810471df fails the gate with 4 new issues, all from #1184. Behaviour unchanged.
+- Files changed (web/src):
+  - app/ai-models/page.tsx (typescript:S3776, `ModelHierarchy` 21 → 10 by Sonar's count). The page body is split into `ReportNotice`, `ModelsEmpty`, `ModelsOverview` (landscape and provider cards) and `ModelsSection` (the Models card). The row buttons are `ModelRowActions` and `ProviderRowActions`. The four admin-only controls sit behind one `isAdmin` check, and members get none of them, as before. `deprecate` uses the file's `errorMessage` helper, which gives the same text.
+  - Sonar counts differently from the local sonarjs eslint: it adds the nested functions (`deprecate`, `modelActions`, `providerActions`) into `ModelHierarchy`. The first push scored 13 locally and 19 in the PR scan (13 + 3 + 1 + 2). The second push scores 9 + 1.
+  - lib/modelLandscape.ts: `buildModelGroups` (the Models card's tables: provider order, members see only providers they hold a model from, "Unassigned" last) and `modelsPageEmpty` (the old `empty` condition). The `ModelGroup` type moves here from AIModelTables.tsx.
+  - components/AppShell.tsx (typescript:S3358): the nav link's class comes from `navItemClassName` in lib/menu.ts, not a nested ternary.
+  - components/AppShell.tsx (typescript:S6847, S1082): NOSONAR on the menu drawer's `<dialog>`, with the reason. The click handler closes the drawer on a backdrop click and after a link is followed. The backdrop belongs to the dialog, so a wrapper element like Modal's can't take the click. Keyboard users have both: Escape fires onCancel, and Enter on a link fires the same click.
+  - Tests: lib/modelLandscape.test.ts covers `buildModelGroups` and `modelsPageEmpty`; lib/menu.test.ts covers `navItemClassName`. The existing jsdom page test still renders the AI models page.
+- Commands: web `npx tsc --noEmit`, `npx vitest run`, sonarjs eslint on the changed files. Only web changed, so the Go and agent-runtime checks are not affected.
+- Result (second push): tsc clean. 177 files and 2,552 tests pass. sonarjs eslint: no cognitive-complexity or nested-ternary findings. The 4 leftovers are already on main and are not Sonar issues: a rule missing from the local config, Next Image `priority`, a comparison in formatPerMillion, and an http URL in a test.
+- Next: PR, CI, review by Sherlock.
+
+## 2026-12-23 14:09 ACDT — S-459: ADR-0033 step 2 live on the k3s test cluster (Claude Code)
+- Objective: deploy 0.2.734 (#1207) and turn on toolGateway.webSearchViaGateway and waitForViaGateway, then check both tools live (Ross's request).
+- Files changed: none in this repo. Deploy by k3s-cluster c552ee6 (apiServer + toolGateway 0.2.734, settings off) and eb39fa5 (both settings on).
+- Commands: live API checks with the s457-live-check runner agent; web_search granted to it for the test and removed afterwards (grants restored to the same version tag); gateway audit lines pulled from the gateway pod.
+- Result: web_search returned 3 results; the gateway audit holds provider, query_bytes 22, query_sha256 (matches the trimmed query) and result_count 3, no query text. A wait on api.github.com matched on its first poll and woke the agent; the gateway audit shows operation wait_poll, via cp-on-behalf, the wait id, and detail {url_host, status, bytes} with no path. ArgoCD needed a manual refresh for both pushes.
+- Next: step 3 (bearer removal with resource_id on waits, refusal at creation for approval-gated resources, wake on the 5-failure disable); then step 4 (remove the direct paths and settings).
+
+## 2026-12-23 15:08 ACDT — S-459: ADR-0033 step 3, wait_for without bearers (Claude Code)
+
+- Objective: retire the `bearer` argument of `wait_for` (ADR-0033 D4) and let a wait name an API resource instead (D3); refuse resource waits that need owner approval per call; wake the agent when 5 failed checks disable a wait.
+- Files changed: control-plane `domain/waits.go` (ResourceID, ValidateWaitPath), `httpapi/wait_for.go` (bearer refused with `bearer_retired`, waitTarget checks gateway/grant/approval, bearer waits retired on their next check, failure-disable wake), `httpapi/wait_gateway.go` (resource_id sent to the gateway, no bearer fallback), `storage` (FailWaitCheck reports the disable, ClearWaitBearer, `resource_id` column), migration 0093 (column; strips wait_for bearers from old chat tool-call logs and task subagent threads); agent-runtime `builtin_tools.py` (wait_for schema and `_add`: `resource_id` replaces `bearer`); docs tool-gateway.md §6.1c, ARCHITECTURE.md, ci-offload.md, ADR-0033 D4 wording; tests in httpapi, storage (Postgres migration check) and the runtime.
+- Commands: `go vet ./...`; `go test` httpapi / storage (-p 1, local Postgres) / rest; gosec high; Helm job; runtime pytest (1014 passed); `scripts/check_internal_names.sh`.
+- Result: see the PR checks.
+- Next: Sherlock review; deploy apiServer and agentRuntime together (the runtime must not offer `bearer` to a control plane that refuses it); drop the `bearer` column in the next release; then step 4.
+
+## 2026-12-24 22:36 ACDT — S-514 Sonar: wait_for `_add` cognitive complexity (from #1210)
+- Objective: main a5f9ac01 fails the gate with 1 issue from #1210 (S-459): python:S3776, `WaitTool._add` in agent-runtime/skquad_runtime/builtin_tools.py scores 16. Behaviour unchanged.
+- Files changed:
+  - builtin_tools.py: the url check (a resource wait needs a single-slash path, a plain wait an https:// URL) moves into the module-level `_wait_url_problem(url, resource_id)`, next to the other `_validate_wait_*` helpers. Same messages, same order. `_add` drops to about 12.
+  - tests/test_wait_tool_s330.py: `WaitURLProblemTests` covers both kinds of wait, including `//host`, relative paths, http:// and the empty url. The existing round-trip tests still cover the refusals through `invoke`.
+- Commands: agent-runtime `python3 -m unittest discover -s tests`. Only agent-runtime changed.
+- Result: 1,016 tests run. The only errors are the 2 ShutdownDrainTest tests, which need fastapi (not installed locally). test_wait_tool_s330 passes 18 tests.
+- Next: PR, CI, review by Sherlock.
+
+## 2026-12-26 23:45 ACDT — S-459: ADR-0033 step 4a, the control plane has no internet path of its own for agent tools (Claude Code)
+
+- Objective: remove the control plane's direct web_fetch, web_search and wait_for paths, the three `*_VIA_GATEWAY` settings and its search provider keys (ADR-0033 D5, D6 step 4). Without a gateway the three tools are unavailable and platform health says so. Chart values and the `waits.bearer` drop follow in 4b, after this image is deployed (chart/image skew: an old image without the chart settings would fall back to its direct paths).
+- Files changed: control-plane `config.go` (settings and search keys removed), `gateway_tools.go` (new: gatewayToolReady, tool_unavailable), `webfetch_proxy.go`, `builtin_tools_handlers.go`, `websearch_gateway.go`, `wait_for.go`, `wait_gateway.go` (direct paths removed; gatewayless waits stop with a wake), `agent_tools_view.go` and `/agents/me/tools` (the three tools off without a gateway), `dashboard_health.go` (`conditions`: `tools_need_gateway`), `server.go` (search providers removed), tests; web dashboard condition notice, admin web_fetch private-network switch removed (only the direct path used it); docs tool-gateway.md (§6.1d), api-design.md, installation.md, ARCHITECTURE.md.
+- Commands: `go vet ./...`; `go test` httpapi / storage (-p 1, local Postgres) / rest; shared tests; gosec high; web `npm ci` (npm 11), vitest 177 files / 2556 tests, `tsc --noEmit`; `scripts/check_internal_names.sh`.
+- Result: see the PR checks.
+- Next: deploy apiServer and web; then 4b (chart: drop `toolGateway.webSearchViaGateway`/`waitForViaGateway` and the api-server search Secret env; domain: drop the web_fetch `allowPrivateNetwork` policy key); then 4c, at least one stable release after 4a, dropping `waits.bearer` with the retire code (review: the one step that rules out rolling back to an image that reads the column). Follow-up: web_fetch maps every gateway refusal to `fetch_failed`; give grant and approval refusals their own message, as wait_for does.
+
+## 2026-12-27 00:36 ACDT — S-515 Sonar: PlatformHealth condition notice uses role="status" (from #1220)
+- Objective: main 30ceecb3 fails the gate with 1 issue from #1220 (S-459). The issue is typescript:S6819: `web/src/components/PlatformHealth.tsx:71` uses `<p role="status">` where Sonar wants `<output>`. Behaviour unchanged.
+- Files changed: PlatformHealth.tsx. The platform condition notice (e.g. "tools need the gateway") is now `<output className="notice warn">`. `<output>` has the implicit status role, so screen readers announce it the same way, and the dashboard jsdom test still finds it with `getByRole("status")`.
+- Visual difference: the notice loses the browser's default `<p>` margins. It now sits on the section's flex gap, like the app's other `<div>` and `<output>` notices. `.notice` is `display: block`, so nothing else moves.
+- Commands: web `npx tsc --noEmit`, `npx vitest run`, sonarjs eslint on PlatformHealth.tsx. Only web changed.
+- Result: tsc clean, 177 files and 2,556 tests pass, eslint clean.
+- Next: PR, CI, review by Sherlock.
+
+## 2026-12-27 — S-516 Images: native per-arch builds (no QEMU)
+- Objective: kill the 30–60 min emulated arm64 legs and the QEMU TCG flake surface (S-515-era SIGILLs). Repo is public → ubuntu-24.04-arm is free.
+- Design: build matrix = top-level arch dimension [amd64, arm64] × 12 component include entries (documented include-adds-to-every-combination semantics) = 24 native jobs; each pushes a per-arch staging tag <image>:<version><suffix>-<arch>. publish-manifest joins each pair via docker buildx imagetools create into all release tags (GHCR) and the Docker Hub mirror (mirror no longer rebuilds). flavor-full split the same way, runs after publish-manifest so its FROM sees the merged agent-runtime manifest. QEMU removed from the workflow entirely.
+- Commands: yaml parse OK; matrix expansion verified against docs (workflow-syntax#matrix.include).
+- Result: pending PR CI + first real Images run.
+
+## 2026-27 01:35 — perf(python-images): uv + dependency-layered Dockerfiles (agent-runtime, llm-gateway)
+- Objective: Images #792 showed agent-runtime pip install = 42 min (emulated arm64 leg) and the step re-ran on every code change because source was copied before install.
+- Files changed: agent-runtime/Dockerfile, llm-gateway/Dockerfile. uv 0.14.0 (pinned, COPY --from multi-arch); deps install from pyproject.toml in a source-independent layer; final `uv pip install --system --no-deps .`; prisma generate/fetch moved into the dependency layer (llm-gateway); useradd merged into apt layer; S7031 single-RUN rules respected (no consecutive RUNs).
+- Commands: podman build both images (agent-runtime 1m19s, llm-gateway 1m24s, cold, amd64). Cache probe: appended a line to skquad_runtime/runtime.py → dep layer "Using cache", only final layer re-ran. Offline runtime checks as uid 65532: litellm --version ok, prisma --version ok (5.17.0), npm absent from nodeenv, imports ok.
+- Result: local builds green; CI + Images run pending.

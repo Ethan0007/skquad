@@ -495,6 +495,43 @@ describe("DashboardPage platform health (S-431)", () => {
     expect(section.textContent).not.toMatch(/pod|replica|deployment|namespace/i);
   });
 
+  it("opens healthy services when a poll reports tools unavailable without the gateway", async () => {
+    env.dashboard = adminDashboard;
+    const healthy = { ...healthPayload, services: [healthPayload.services[0]] };
+    env.health = healthy;
+    const { rerender } = render(<DashboardPage />);
+    const details = () => screen.getByText("Platform services").closest("details");
+    expect(details()).not.toHaveAttribute("open");
+
+    env.health = {
+      ...healthy,
+      conditions: [{ id: "tools_need_gateway", status: "degraded", tools: ["web_fetch", "web_search", "wait_for"] }],
+    };
+    rerender(<DashboardPage />);
+    expect(details()).toHaveAttribute("open");
+    const section = screen.getByRole("heading", { level: 2, name: "Platform services" }).closest("section") as HTMLElement;
+    const notice = within(section).getByRole("status");
+    expect(notice).toHaveTextContent(
+      "The agent tools web fetch, web search and wait for are unavailable: they run through the tool gateway, which this platform does not have configured.",
+    );
+
+    await userEvent.click(screen.getByText("Platform services"));
+    rerender(<DashboardPage />);
+    expect(details()).not.toHaveAttribute("open");
+    expect(section.querySelector("summary")).toHaveTextContent("1 warning");
+    env.health = healthy;
+    rerender(<DashboardPage />);
+    expect(section).not.toHaveTextContent("1 warning");
+  });
+
+  it("Platform services show no condition when there is none", () => {
+    env.dashboard = adminDashboard;
+    env.health = healthPayload;
+    render(<DashboardPage />);
+    const section = screen.getByRole("heading", { level: 2, name: "Platform services" }).closest("section") as HTMLElement;
+    expect(within(section).queryByRole("status")).not.toBeInTheDocument();
+  });
+
   it("Storage shows the database and agent memory", () => {
     env.dashboard = adminDashboard;
     env.health = healthPayload;

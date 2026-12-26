@@ -15,6 +15,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/skquad-ai/skquad/control-plane/internal/config"
 	"github.com/skquad-ai/skquad/control-plane/internal/domain"
 )
 
@@ -31,7 +32,11 @@ func waitGatewayStub(t *testing.T, calls *atomic.Int32, status int, body any) *h
 		require.Empty(t, r.Header.Get("Authorization"), "no agent or upstream credential is sent")
 		var in map[string]string
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&in))
-		require.ElementsMatch(t, []string{"agent_id", "wait_id", "url"}, keysOfStrings(in), "exactly the route's fields")
+		want := []string{"agent_id", "wait_id", "url"}
+		if _, ok := in["resource_id"]; ok {
+			want = append(want, "resource_id")
+		}
+		require.ElementsMatch(t, want, keysOfStrings(in), "exactly the route's fields")
 		require.NotEmpty(t, in["agent_id"])
 		require.NotEmpty(t, in["wait_id"])
 		w.Header().Set("Content-Type", "application/json")
@@ -54,7 +59,6 @@ func gatewayFetcherFor(gwURL string) waitFetcher {
 	cfg := testConfig()
 	cfg.ToolGatewayURL = gwURL
 	cfg.GatewayInternalToken = waitGWToken
-	cfg.WaitForViaGateway = true
 	return NewWaitFetcher(cfg)
 }
 
@@ -86,7 +90,8 @@ func TestWaitPollRateLimitedIsSkippedNotFailed(t *testing.T) {
 	w, err := store.CreateWait(ctx, newTestWait(t, agent, map[string]any{"json_field": "status", "equals": "success"}))
 	require.NoError(t, err)
 	// One earlier failure: a skip must neither count nor clear it.
-	require.NoError(t, store.FailWaitCheck(ctx, w.ID, now.Add(-time.Hour), maxWaitFailures, "x"))
+	_, err = store.FailWaitCheck(ctx, w.ID, now.Add(-time.Hour), maxWaitFailures, "x")
+	require.NoError(t, err)
 
 	fired, err := TickWaitsOnce(ctx, store, now, gatewayFetcherFor(gw.URL))
 	require.NoError(t, err)
@@ -169,38 +174,30 @@ func TestWaitPollOtherGatewayErrorsCountAsFailures(t *testing.T) {
 	require.Equal(t, 1, stored.FailCount)
 }
 
-func TestWaitFetcherChoosesThePath(t *testing.T) {
+func TestWaitFetcherNeedsTheGateway(t *testing.T) {
 	var calls atomic.Int32
 	gw := waitGatewayStub(t, &calls, http.StatusOK, map[string]any{"status": 200, "bodyB64": ""})
-	// The wait URL is on loopback, which the control plane's own fetch
-	// refuses, so a direct poll fails fast without the network.
-	w := &domain.Wait{ID: "w1", AgentID: "a1", URL: "https://127.0.0.1:1/x"}
+	w := &domain.Wait{ID: "w1", AgentID: "a1", URL: "https://ci.example/x"}
 
-	// Off by default.
-	require.False(t, testConfig().WaitForViaGateway)
+	// No gateway URL, or no internal token: every check is refused and
+	// nothing is fetched.
+	for _, cfg := range []*config.Config{gatewaylessConfig(), func() *config.Config {
+		c := testConfig()
+		c.ToolGatewayURL = gw.URL
+		c.GatewayInternalToken = ""
+		return c
+	}()} {
+		_, _, err := NewWaitFetcher(cfg)(context.Background(), w)
+		var refused *waitPollRefusedError
+		require.ErrorAs(t, err, &refused)
+		require.Equal(t, "tool_unavailable", refused.code)
+	}
+	require.Zero(t, calls.Load())
+
+	// Both set: through the gateway.
 	cfg := testConfig()
 	cfg.ToolGatewayURL = gw.URL
 	cfg.GatewayInternalToken = waitGWToken
-	_, _, err := NewWaitFetcher(cfg)(context.Background(), w)
-	require.Error(t, err)
-	require.Zero(t, calls.Load())
-
-	// On, but no internal token: stays in the control plane.
-	cfg.WaitForViaGateway = true
-	cfg.GatewayInternalToken = ""
-	_, _, err = NewWaitFetcher(cfg)(context.Background(), w)
-	require.Error(t, err)
-	require.Zero(t, calls.Load())
-
-	// A wait that still holds a bearer is polled the old way.
-	cfg.GatewayInternalToken = waitGWToken
-	withBearer := *w
-	withBearer.Bearer = "tok"
-	_, _, err = NewWaitFetcher(cfg)(context.Background(), &withBearer)
-	require.Error(t, err)
-	require.Zero(t, calls.Load())
-
-	// Otherwise through the gateway.
 	status, _, err := NewWaitFetcher(cfg)(context.Background(), w)
 	require.NoError(t, err)
 	require.Equal(t, 200, status)

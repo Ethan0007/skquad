@@ -172,7 +172,12 @@ export default function DashboardPage() {
           {health ? (
             <>
               <NeedsAttention tiles={tiles} checksIncomplete={missingBudget} />
-              <PlatformServices services={health.services} checkedAt={health.checked_at} now={now} />
+              <PlatformServices
+                services={health.services}
+                conditions={health.conditions}
+                checkedAt={health.checked_at}
+                now={now}
+              />
             </>
           ) : null}
 

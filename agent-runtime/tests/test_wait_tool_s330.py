@@ -127,6 +127,67 @@ class WaitAddRoundTripTests(WaitToolTestBase):
         self.assertFalse(result.ok)
         self.assertIn("https", result.content)
 
+    def test_add_resource_wait_posts_resource_id(self):
+        result, calls = self._run(
+            {
+                "action": "add",
+                "url": "/repos/acme/app/actions/runs/7",
+                "resource_id": " res-1 ",
+                "deadline": future_deadline(),
+                "done_when": {"json_field": "status", "equals": "completed"},
+            }
+        )
+        self.assertTrue(result.ok, result.content)
+        sent = json.loads([c for c in calls if c.get_method() == "POST"][0].data.decode())
+        self.assertEqual(sent["url"], "/repos/acme/app/actions/runs/7")
+        self.assertEqual(sent["resource_id"], "res-1")
+
+    def test_add_resource_wait_needs_a_path(self):
+        for url in ("https://ci.example/x", "//evil.example/x", "repos/x", ""):
+            result, calls = self._run(
+                {
+                    "action": "add",
+                    "url": url,
+                    "resource_id": "res-1",
+                    "deadline": future_deadline(),
+                    "done_when": {"contains": "x"},
+                }
+            )
+            self.assertFalse(result.ok, url)
+            self.assertIn("path starting with /", result.content)
+            self.assertEqual([c for c in calls if c.get_method() == "POST"], [])
+
+    def test_add_without_resource_refuses_a_path(self):
+        result, _ = self._run(
+            {"action": "add", "url": "/x", "deadline": future_deadline(), "done_when": {"contains": "x"}}
+        )
+        self.assertFalse(result.ok)
+        self.assertIn("https", result.content)
+
+    def test_add_never_sends_a_bearer(self):
+        # The platform no longer stores credentials in waits (ADR-0033 D4):
+        # an old-habit bearer argument is not passed on.
+        result, calls = self._run(
+            {
+                "action": "add",
+                "url": "https://checks.example/x",
+                "bearer": "ghp_FAKE_TOKEN",
+                "deadline": future_deadline(),
+                "done_when": {"contains": "x"},
+            }
+        )
+        self.assertTrue(result.ok, result.content)
+        post = [c for c in calls if c.get_method() == "POST"][0]
+        self.assertNotIn("bearer", json.loads(post.data.decode()))
+        self.assertNotIn(b"ghp_FAKE_TOKEN", post.data)
+
+    def test_schema_offers_resource_id_not_bearer(self):
+        fn = self.tool().tools()[0]["function"]
+        props = fn["parameters"]["properties"]
+        self.assertIn("resource_id", props)
+        self.assertNotIn("bearer", props)
+        self.assertNotIn("bearer", fn["description"].lower())
+
     def test_add_rejects_short_interval(self):
         # Platform policy: minutes-scale waits stay agent-side.
         result, _ = self._run(
@@ -179,6 +240,29 @@ class WaitAddRoundTripTests(WaitToolTestBase):
         self.assertFalse(result.ok)
         self.assertIn("maxActiveWaits", result.content)
         self.assertFalse([c for c in calls if c.get_method() == "POST"])
+
+
+class WaitURLProblemTests(unittest.TestCase):
+    """_wait_url_problem, split out of WaitTool._add for Sonar S3776."""
+
+    def test_plain_wait_needs_an_https_url(self):
+        self.assertEqual(bt._wait_url_problem("https://ci.example/run/1", ""), "")
+        for url in ("http://ci.example/run/1", "/runs/1", "", "ci.example/run/1"):
+            with self.subTest(url=url):
+                self.assertEqual(
+                    bt._wait_url_problem(url, ""),
+                    "wait_for add: url must be an absolute https:// URL",
+                )
+
+    def test_resource_wait_needs_a_path(self):
+        self.assertEqual(bt._wait_url_problem("/runs/1", "res-1"), "")
+        self.assertEqual(bt._wait_url_problem("/", "res-1"), "")
+        for url in ("https://ci.example/run/1", "//evil.example/x", "runs/1", ""):
+            with self.subTest(url=url):
+                self.assertEqual(
+                    bt._wait_url_problem(url, "res-1"),
+                    "wait_for add: with resource_id, url must be a path starting with /",
+                )
 
 
 class WaitListCancelTests(WaitToolTestBase):
